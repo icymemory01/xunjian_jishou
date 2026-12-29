@@ -42,18 +42,18 @@ export async function authView({ query }) {
         <div>
           <div class="brand">
             <img src="assets/brand-icon.png" alt="" width="44" height="44">
-            <span class="brand-text">寻建<small>XUNJIAN</small></span>
+            <span class="brand-text">寻建<small>急售区</small></span>
           </div>
-          <h1>不做交易，<br>只做精准对接。</h1>
-          <p>把项目需求拆成材料清单与进度条，把资质、履约与商会公开信息收进同一份信用档案。</p>
+          <h1>只做信息撮合，<br>不做质检背书。</h1>
+          <p>面向钢材尾货、余料、旧库存的信息撮合与用途分级展示专区。平台不碰资金、不碰贸易、不替用户做质量判断。</p>
           <ul>
-            <li>项目需求人工核验后上线，材料缺口一目了然</li>
-            <li>企业共享工作区，负责人协作维护货源</li>
-            <li>报价与锁定供货意向，仅作对接记录</li>
-            <li>AI 辅助整理信息，审核与判断留给人工</li>
+            <li>货源发布低门槛，影响判断的信息讲清楚</li>
+            <li>按用途风险分级，严格档项目不推荐急售货</li>
+            <li>异常低价自动拦截，给真实急售一次说明机会</li>
+            <li>平台未做实物质检，请现场看货自行验货</li>
           </ul>
         </div>
-        <div class="auth-side-foot">平台不设支付、资金池、履约担保或供应链金融。${next !== '/' ? '<br>登录后将返回刚才的页面。' : ''}</div>
+        <div class="auth-side-foot">平台不设资金池、不做担保交易，不代收代付。${next !== '/' ? '<br>登录后将返回刚才的页面。' : ''}</div>
       </aside>
       <section class="auth-card">
         <div class="auth-tabs" role="tablist">
@@ -61,7 +61,7 @@ export async function authView({ query }) {
           <button type="button" class="auth-tab ${currentTab === 'register' ? 'active' : ''}" data-tab="register" role="tab">注册</button>
         </div>
         <div id="auth-panel"></div>
-        <p class="auth-page-hint">演示环境验证码会直接显示在页面上；企业注册请先注册个人账号，再在个人中心创建企业。</p>
+        <p class="auth-page-hint">演示环境验证码会直接显示在页面上；注册账号后即可浏览、联系卖家、收藏、留言，并可在卖家中心发布货源。</p>
       </section>
     </div>`;
 
@@ -254,12 +254,8 @@ export async function authView({ query }) {
             <input id="reg-password2" type="password" maxlength="64" autocomplete="new-password">
           </div>
         </div>
-        <label class="check-row">
-          <input type="checkbox" id="reg-apply">
-          <span>同时申请成为平台管理员（可选，由总管理审批；管理员保留个人功能，但不能创建或加入企业）</span>
-        </label>
         <button class="btn btn-primary btn-block" type="submit" id="reg-submit">注册并登录</button>
-        <p class="auth-hint">注册即表示你理解：平台只做信息撮合与信用展示，不提供支付、担保或交易保证；信用分与匹配分不构成平台担保。</p>
+        <p class="auth-hint">注册即表示你理解：平台只做信息撮合，不提供质检、支付、交易担保或资金托管；急售区货源状态以实物为准。</p>
       </form>`;
 
     const phoneInput = $('#reg-phone', panel);
@@ -279,7 +275,7 @@ export async function authView({ query }) {
       const code = $('#reg-code', panel).value.trim();
       const password = $('#reg-password', panel).value;
       const password2 = $('#reg-password2', panel).value;
-      const applyAdmin = $('#reg-apply', panel).checked;
+
       if (name.length < 2 || name.length > 30) { toast('姓名需为 2-30 个字符', 'warn'); return; }
       if (!/^1[3-9]\d{9}$/.test(phone)) { toast('请输入正确的 11 位手机号', 'warn'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('请输入正确的邮箱', 'warn'); return; }
@@ -291,7 +287,7 @@ export async function authView({ query }) {
       const submit = $('#reg-submit', panel);
       setButtonBusy(submit, true, '注册中…');
       try {
-        const data = await apiFetch('/auth/register', { method: 'POST', body: { name, city, phone, email, password, code, applyAdmin } });
+        const data = await apiFetch('/auth/register', { method: 'POST', body: { name, city, phone, email, password, code } });
         await afterLogin(data, data.message || '注册成功');
       } catch (err) {
         handleError(err);
@@ -335,7 +331,7 @@ export async function authView({ query }) {
         </form>`}
       <div class="auth-links">
         <button type="button" id="forgot-password">忘记密码？</button>
-        <button type="button" id="go-register">还没有账号？注册个人账号</button>
+        <button type="button" id="go-register">还没有账号？注册账号</button>
       </div>`;
 
     $('.auth-subtabs', panel).addEventListener('click', (e) => {

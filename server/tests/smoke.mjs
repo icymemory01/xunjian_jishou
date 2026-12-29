@@ -4,33 +4,42 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..', '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xunjian-smoke-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xunjian-jsq-smoke-'));
+const dataDir = path.join(tmp, 'data');
+const uploadsDir = path.join(tmp, 'uploads');
+fs.mkdirSync(dataDir, { recursive: true });
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+// 预置最小行情规则（无演示账号与演示货源，便于逐项断言）
+const schema = fs.readFileSync(path.join(root, 'server', 'src', 'schema.sql'), 'utf8');
+const initDb = new DatabaseSync(path.join(dataDir, 'xunjian.db'));
+initDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+initDb.exec(schema);
+const nowIso = new Date().toISOString();
+const insRule = initDb.prepare('INSERT INTO price_rules (category, market_low, market_high, explainable_ratio, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+insRule.run('螺纹钢', 3400, 4000, 0.65, '测试区间', nowIso);
+insRule.run('角钢', 3900, 4500, 0.65, '测试区间', nowIso);
+initDb.close();
+
 const port = 19000 + Math.floor(Math.random() * 800);
-const base = `http://127.0.0.1:${port}`;
-const superPhone = '13900009999';
-const superEmail = 'super@test.local';
+const base = `http://127.0.0.1:19000`.replace('19000', String(port));
 const PASSWORD = 'TestPass1234';
+const operatorPhone = '13900009999';
 
 const server = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
   env: {
     ...process.env,
-    HOST: '127.0.0.1',
-    PORT: String(port),
-    XUNJIAN_DATA_DIR: path.join(tmp, 'data'),
-    XUNJIAN_UPLOADS_DIR: path.join(tmp, 'uploads'),
-    XUNJIAN_SEED_DEMO: '0',
-    XUNJIAN_OTP_MODE: 'demo',
-    XUNJIAN_SUPER_ADMIN_IDENTIFIERS: `${superPhone},${superEmail}`,
-    XUNJIAN_AI_API_KEY: '',
-    XUNJIAN_AI_BASE_URL: '',
-    NODE_ENV: 'test'
+    HOST: '127.0.0.1', PORT: String(port),
+    XUNJIAN_DATA_DIR: dataDir, XUNJIAN_UPLOADS_DIR: uploadsDir,
+    XUNJIAN_SEED_DEMO: '0', XUNJIAN_SEED_SAFE: '0', XUNJIAN_OTP_MODE: 'demo',
+    XUNJIAN_OPERATOR_IDENTIFIERS: operatorPhone
   },
-  stdio: ['ignore', 'pipe', 'pipe'],
-  windowsHide: true
+  stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
 });
 let serverLog = '';
 server.stdout.on('data', (d) => { serverLog += d.toString(); });
@@ -39,23 +48,17 @@ server.stderr.on('data', (d) => { serverLog += d.toString(); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitHealth() {
   for (let i = 0; i < 80; i += 1) {
-    try {
-      const res = await fetch(`${base}/api/health`);
-      if (res.ok) return;
-    } catch (_) { /* retry */ }
+    try { const r = await fetch(`${base}/api/health`); if (r.ok) return; } catch (_) { /* retry */ }
     await sleep(150);
   }
   throw new Error(`server did not start\n${serverLog}`);
 }
 
 const sessions = {};
-function session(name) {
-  if (!sessions[name]) sessions[name] = { cookie: '' };
-  return sessions[name];
-}
-async function call(nameOrSession, method, apiPath, body, extraHeaders = {}) {
-  const sess = typeof nameOrSession === 'string' ? session(nameOrSession) : nameOrSession;
-  const headers = { ...extraHeaders };
+const session = (name) => (sessions[name] || (sessions[name] = { cookie: '' }));
+async function call(who, method, apiPath, body) {
+  const sess = typeof who === 'string' ? session(who) : who;
+  const headers = {};
   if (sess && sess.cookie) headers.cookie = sess.cookie;
   let payload;
   if (body !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
@@ -71,371 +74,264 @@ async function call(nameOrSession, method, apiPath, body, extraHeaders = {}) {
   return { status: res.status, data, headers: res.headers };
 }
 function expectStatus(res, status, label = '') {
-  assert.equal(res.status, status, `${label} expected ${status}, got ${res.status}: ${JSON.stringify(res.data)}`);
+  assert.equal(res.status, status, `${label}: expected ${status}, got ${res.status}: ${JSON.stringify(res.data)}`);
   return res.data;
 }
-async function getCode(name, phone, purpose) {
-  const res = await call(name, 'POST', '/api/auth/request-code', { phone, purpose });
-  const data = expectStatus(res, 200, `request-code ${purpose}`);
-  assert.match(data.demoCode, /^\d{6}$/);
-  return data.demoCode;
-}
 async function register(name, { phone, email, realName, applyAdmin = false }) {
-  const code = await getCode(name, phone, 'register');
+  const codeRes = expectStatus(await call(name, 'POST', '/api/auth/request-code', { phone, purpose: 'register' }), 200, `code ${name}`);
   const res = await call(name, 'POST', '/api/auth/register', {
-    name: realName, city: '测试城', phone, email, password: PASSWORD, code, applyAdmin
+    name: realName, city: '测试城', phone, email, password: PASSWORD, code: codeRes.demoCode
   });
-  return expectStatus(res, 200, `register ${name}`);
+  return expectStatus(res, 200, `register ${name}`).user;
 }
 
-const results = [];
+let seq = 0;
+function listingBody(overrides = {}) {
+  seq += 1;
+  return {
+    zone: 'regular', category: '螺纹钢', spec: `HRB400 Φ16 测试规格 ${seq}`, quantity: 10, price: 3800, city: '杭州',
+    location: '测试仓', is_new: true, has_warranty: true, has_id_mark: true, description: '自动化测试货源描述，信息完整可核验，支持现场看货。',
+    contact_phone: '13900000001', images: [], negotiable: true, pickup_required: false, ...overrides
+  };
+}
+function urgentBody(overrides = {}) {
+  return listingBody({
+    zone: 'urgent', is_new: false, has_warranty: false, has_id_mark: false, price: 2800,
+    scene_tags: ['自建房', '临时设施'], storage_duration: '3-6个月', rust_level: '轻微浮锈',
+    rust_description: '表面轻微浮锈，端头少量弯折。', shape_description: '直条为主，带捆',
+    price_reason: '工地收尾剩余，按急售处理，可现场看货。', can_inspect: true, ...overrides
+  });
+}
+
+let operator, sellerA, sellerB, buyer;
+const ids = {};
+let imageFileId = null;
+let vipListingId = null;
+let secondBListing = null;
+let angleListingId = null;
+
 async function step(name, fn) {
-  try {
-    await fn();
-    results.push(`ok - ${name}`);
-    console.log(`ok - ${name}`);
-  } catch (err) {
-    results.push(`FAIL - ${name}: ${err.message}`);
-    console.error(`FAIL - ${name}`);
-    throw err;
-  }
+  try { await fn(); console.log(`ok - ${name}`); }
+  catch (err) { console.error(`FAIL - ${name}`); throw err; }
 }
 
+await waitHealth();
 try {
-  await waitHealth();
-
-  await step('guest bootstrap hides business data', async () => {
-    const r = await call('guest', 'GET', '/api/bootstrap');
-    const d = expectStatus(r, 200);
+  await step('guest bootstrap + basic data isolation', async () => {
+    const d = expectStatus(await call('guest', 'GET', '/api/bootstrap'), 200);
     assert.equal(d.user, null);
-    assert.equal(d.featured, null);
-    assert.equal(d.stats.projects, 0);
+    assert.equal(d.stats.urgent_active, 0);
+    assert.equal(d.dictionaries.price_rules.length, 2);
+    const gated = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=strict'), 200);
+    assert.equal(gated.strictBlocked, true);
+    assert.equal(gated.items.length, 0);
+    const ack = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=strict&risk_ack=1'), 200);
+    assert.equal(ack.strictBlocked, false);
   });
 
-  let superUser;
-  await step('super admin registers via configured identifier', async () => {
-    const d = await register('super', { phone: superPhone, email: superEmail, realName: '测试总管理' });
-    superUser = d.user;
-    assert.equal(superUser.role, 'super_admin');
-    assert.equal(superUser.isAdmin, true);
-  });
-
-  let owner1;
-  await step('personal registration + admin apply status', async () => {
-    const d = await register('owner1', { phone: '13900000001', email: 'owner1@test.local', realName: '负责人甲', applyAdmin: false });
-    owner1 = d.user;
-    assert.equal(owner1.role, 'individual');
-    const me = expectStatus(await call('owner1', 'GET', '/api/auth/me'), 200);
-    assert.equal(me.user.phone, '13900000001');
-    const dup = await call('owner1', 'POST', '/api/auth/request-code', { phone: '13900000001', purpose: 'register' });
-    assert.equal(dup.status, 429, '60s cooldown should apply');
-  });
-
-  await step('wrong OTP rejected', async () => {
-    const code = await getCode('temp', '13900000009', 'register');
-    const r = await call('temp', 'POST', '/api/auth/register', {
-      name: '临时用户', city: '测试城', phone: '13900000009', email: 'temp@test.local', password: PASSWORD, code: '000000'
+  await step('register operator + users via demo OTP; operator role restrictions', async () => {
+    operator = await register('operator', { phone: operatorPhone, email: 'op@test.local', realName: '测试运营' });
+    assert.equal(operator.isOperator, true);
+    sellerA = await register('sellerA', { phone: '13900000001', email: 'sellerA@test.local', realName: '卖家甲' });
+    sellerB = await register('sellerB', { phone: '13900000002', email: 'sellerB@test.local', realName: '卖家乙' });
+    buyer = await register('buyer', { phone: '13900000003', email: 'buyer@test.local', realName: '买家丙' });
+    assert.equal(sellerA.isOperator, false);
+    expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    assert.equal((await call('sellerA', 'GET', '/api/operator/overview')).status, 403);
+    assert.equal((await call('operator', 'POST', '/api/listings', listingBody({ contact_phone: '13900009999' }))).status, 403);
+    const dup = await call('sellerA', 'POST', '/api/auth/request-code', { phone: '13900000001', purpose: 'register' });
+    assert.equal(dup.status, 429, 'OTP 60s cooldown');
+    const wrong = await call('temp', 'POST', '/api/auth/register', {
+      name: '错码', city: '测试城', phone: '13900000099', email: 'wrong@test.local', password: PASSWORD, code: '000000'
     });
-    assert.equal(r.status, 400);
-    assert.notEqual(code, '');
+    assert.equal(wrong.status, 400);
   });
 
-  let ent1;
-  await step('enterprise create pending and closed to business writes', async () => {
-    const r = await call('owner1', 'POST', '/api/account/enterprise/create', {
-      name: '测试建工有限公司', credit_code: 'TESTCODE0001', city: '测试城', contact_name: '负责人甲', contact_phone: '13900000001'
+  await step('publish validation, regular + urgent listing lifecycle', async () => {
+    // 常规货源必须声明新货 + 质保资料
+    assert.equal((await call('sellerA', 'POST', '/api/listings', listingBody({ is_new: false }))).status, 400);
+    const reg = expectStatus(await call('sellerA', 'POST', '/api/listings', listingBody({ spec: 'HRB400 Φ16 常规测试' })), 200, 'regular publish');
+    assert.equal(reg.status, 'active');
+    ids.regularA = reg.id;
+
+    // 急售货源必须选择适用场景、存放时长、锈蚀外观
+    assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ scene_tags: [] }))).status, 400);
+    assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ storage_duration: '' }))).status, 400);
+    // 低价缺原因拒绝
+    assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ price: 2800, price_reason: '' }))).status, 400);
+    const low = expectStatus(await call('sellerA', 'POST', '/api/listings', urgentBody({ spec: 'HRB400 Φ12 低价测试' })), 200, 'urgent low publish');
+    assert.equal(low.status, 'active');
+    assert.equal(low.price.check, 'low');
+    ids.urgentLow = low.id;
+
+    const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
+    assert.equal(pub.total, 1);
+    assert.equal(pub.items[0].id, low.id);
+    assert.ok(pub.items[0].price_reason);
+    const detail = expectStatus(await call('guest', 'GET', `/api/listings/${low.id}`), 200);
+    assert.equal(detail.listing.seller.credit.grade, 'B'); // 新卖家基础 70 + 资料完整度 10 = 80 分
+    assert.equal(detail.viewer.is_owner, false);
+    assert.equal(expectStatus(await call('guest', 'GET', '/api/listings?zone=regular'), 200).total, 1);
+    // 用户项目类型偏好
+    expectStatus(await call('buyer', 'POST', '/api/account/project-type', { projectType: 'strict' }), 200);
+    const me = expectStatus(await call('buyer', 'GET', '/api/auth/me'), 200);
+    assert.equal(me.user.projectType, 'strict');
+  });
+
+  await step('abnormal low price auto-block, owner preview, appeal, operator restore', async () => {
+    const ab = expectStatus(await call('sellerA', 'POST', '/api/listings', urgentBody({ spec: 'HRB400 Φ14 异常低价测试', price: 1800 })), 200, 'abnormal publish');
+    assert.equal(ab.status, 'blocked');
+    ids.blocked = ab.id;
+    const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
+    assert.equal(pub.total, 1, 'blocked listing should not be public');
+    assert.equal((await call('guest', 'GET', `/api/listings/${ab.id}`)).status, 404);
+    const ownerDetail = expectStatus(await call('sellerA', 'GET', `/api/listings/${ab.id}`), 200);
+    assert.equal(ownerDetail.listing.status, 'blocked');
+    assert.ok(ownerDetail.listing.blocked_reason);
+    const ov = expectStatus(await call('sellerA', 'GET', '/api/seller/overview'), 200);
+    // 基础额度 3：常规 1 + 急售 1 + 被拦截 1 = 3，已用完
+    assert.equal(ov.quota.used, 3);
+    assert.equal(ov.quota.limit, 3);
+    assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ spec: '超出额度测试' }))).status, 409);
+    const appeal = expectStatus(await call('sellerA', 'POST', `/api/listings/${ab.id}/appeal`, { message: '该批为拆旧料，有入库记录，低价因锈蚀较重，请运营复核。' }), 200);
+    assert.ok(appeal.ok);
+    let opOv = expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    assert.ok(opOv.appeals.some((a) => a.id === ab.id && a.status === 'appealing'));
+    expectStatus(await call('operator', 'POST', `/api/operator/listings/${ab.id}/appeal/approve`, {}), 200);
+    const d2 = expectStatus(await call('guest', 'GET', `/api/listings/${ab.id}`), 200);
+    assert.equal(d2.listing.status, 'active');
+    const pub2 = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
+    assert.equal(pub2.total, 2);
+  });
+
+  await step('base quota, VIP application/approval, VIP stats and image upload', async () => {
+    // sellerB 基础额度 3
+    for (let i = 0; i < 3; i += 1) {
+      const r = expectStatus(await call('sellerB', 'POST', '/api/listings', urgentBody({
+        spec: `Q235B 测试规格 B${i + 1}`, price: 3700, price_reason: '按参考区间内测试定价，无异常低价。',
+        contact_phone: '13900000002'
+      })), 200, `sellerB publish ${i}`);
+      assert.equal(r.status, 'active');
+      if (i === 0) secondBListing = r.id;
+      if (i === 1) ids.bListing2 = r.id;
+      if (i === 2) ids.bListing3 = r.id;
+    }
+    const ov = expectStatus(await call('sellerB', 'GET', '/api/seller/overview'), 200);
+    assert.equal(ov.quota.limit, 3);
+    assert.equal(ov.quota.used, 3);
+    assert.equal((await call('sellerB', 'POST', '/api/listings', urgentBody({ spec: '超基础额度', contact_phone: '13900000002' }))).status, 409);
+    assert.equal(ov.vip.stats, null);
+    expectStatus(await call('sellerB', 'POST', '/api/seller/vip-apply', { note: '测试 VIP 额度与数据统计' }), 200);
+    assert.equal((await call('sellerB', 'POST', '/api/seller/vip-apply', { note: '重复' })).status, 409);
+    let opOv = expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    const req = opOv.vipRequests.find((v) => v.seller_name === '卖家乙');
+    assert.ok(req);
+    expectStatus(await call('operator', 'POST', `/api/operator/vip-requests/${req.id}/approve`, {}), 200);
+    const ov2 = expectStatus(await call('sellerB', 'GET', '/api/seller/overview'), 200);
+    assert.equal(ov2.quota.limit, 20);
+    assert.equal(ov2.vip.active, true);
+    assert.ok(ov2.vip.stats);
+
+    // 上传图片（1x1 PNG）
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const upRes = await fetch(`${base}/api/uploads?filename=${encodeURIComponent('测试图片.png')}`, {
+      method: 'POST', headers: { cookie: session('sellerB').cookie, 'content-type': 'application/octet-stream' }, body: png
     });
-    const d = expectStatus(r, 200);
-    ent1 = d.enterprise;
-    assert.equal(ent1.status, 'pending_review');
-    const ov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    assert.equal(ov.active, false);
-    const proj = await call('owner1', 'POST', '/api/projects', { title: '待审核企业项目', city: '测试城', stage: '基础施工', risk_level: 'general', materials: [{ name: '水泥', quantity: 1, unit: '吨' }] });
-    assert.equal(proj.status, 403);
-    const sup = await call('owner1', 'POST', '/api/suppliers', { name: '测试仓', city: '测试城', categories: ['水泥'] });
-    assert.equal(sup.status, 403);
+    const up = await upRes.json();
+    assert.equal(upRes.status, 200, JSON.stringify(up));
+    assert.ok(up.id);
+    imageFileId = up.id;
+    assert.equal((await fetch(`${base}/uploads/${imageFileId}`)).status, 404, 'unattached file not public');
+    const pub = expectStatus(await call('sellerB', 'POST', '/api/listings', urgentBody({
+      spec: '角钢 L50 测试图片货源', category: '角钢', price: 2800, price_reason: '旧库存角钢，急售处理。',
+      contact_phone: '13900000002', images: [imageFileId]
+    })), 200, 'publish with image');
+    assert.equal(pub.status, 'active');
+    vipListingId = pub.id;
+    angleListingId = pub.id;
+    assert.equal((await fetch(`${base}/uploads/${imageFileId}`)).status, 200);
   });
 
-  await step('admin approves enterprise, supplier, offer lifecycle', async () => {
-    const ov = expectStatus(await call('super', 'GET', '/api/admin/overview'), 200);
-    assert.equal(ov.pending.enterprises.length, 1);
-    expectStatus(await call('super', 'POST', `/api/admin/enterprises/${ent1.id}/approve`, { credit_score: 75 }), 200);
-    const eov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    assert.equal(eov.active, true);
-
-    const sup = expectStatus(await call('owner1', 'POST', '/api/suppliers', {
-      name: '测试钢材仓', city: '测试城', categories: ['钢结构', '水泥'], capacity: '月供 2000 吨', certifications: ['营业执照', 'ISO9001 质量管理体系'], contact_name: '负责人甲', contact_phone: '13900000001'
+  await step('contact, favorite, inquiries, reply, report/doubt, operator resolve, credit', async () => {
+    const contact = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/contact`, {}), 200);
+    assert.equal(contact.contact_phone, '13900000002');
+    const fav = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/favorite`, {}), 200);
+    assert.equal(fav.favorited, true);
+    const detailFav = expectStatus(await call('buyer', 'GET', `/api/listings/${vipListingId}`), 200);
+    assert.equal(detailFav.favorite, true);
+    const inquiry = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/inquiries`, {
+      kind: 'intent', message: '想了解 5 吨角钢，能否按 2700 元/吨出？', intent_quantity: 5, intent_price: 2700
     }), 200);
-    let ov2 = expectStatus(await call('super', 'GET', '/api/admin/overview'), 200);
-    assert.equal(ov2.pending.suppliers.length, 1);
-    expectStatus(await call('super', 'POST', `/api/admin/suppliers/${sup.id}/approve`, {}), 200);
-
-    const offer = expectStatus(await call('owner1', 'POST', '/api/offers', {
-      supplier_id: sup.id, material: '钢结构', spec: 'H型钢 Q355B', monthly_qty: 1000, unit: '吨', price: 4800, cost: 4500, lead_days: 10, source_type: 'normal', quality_grade: 'A', note: '测试货源'
-    }), 200);
-    const dup = await call('owner1', 'POST', '/api/offers', {
-      supplier_id: sup.id, material: '钢结构', spec: 'H型钢 Q355B', monthly_qty: 100, unit: '吨', price: 4700, source_type: 'normal', quality_grade: 'A'
-    });
-    assert.equal(dup.status, 409);
-    // 未核验前不在公共列表
-    const before = expectStatus(await call('owner1', 'GET', '/api/offers'), 200);
-    assert.equal(before.total, 0);
-    expectStatus(await call('super', 'POST', `/api/admin/offers/${offer.id}/approve`, {}), 200);
-    const after = expectStatus(await call('owner1', 'GET', '/api/offers'), 200);
-    assert.equal(after.total, 1);
-    // 编辑后重新待核验
-    expectStatus(await call('owner1', 'PUT', `/api/offers/${offer.id}`, {
-      material: '钢结构', spec: 'H型钢 Q355B', monthly_qty: 900, unit: '吨', price: 4750, cost: 4500, lead_days: 10, source_type: 'normal', quality_grade: 'A', note: '编辑后重新核验'
-    }), 200);
-    const offlineList = expectStatus(await call('owner1', 'GET', '/api/offers'), 200);
-    assert.equal(offlineList.total, 0);
-    expectStatus(await call('super', 'POST', `/api/admin/offers/${offer.id}/approve`, {}), 200);
+    let sellerOv = expectStatus(await call('sellerB', 'GET', '/api/seller/overview'), 200);
+    const q = sellerOv.inquiries_seller.find((x) => x.id === inquiry.id);
+    assert.ok(q);
+    // 其他卖家不能回复
+    assert.equal((await call('sellerA', 'POST', `/api/inquiries/${inquiry.id}/reply`, { reply: '不是我' })).status, 403);
+    expectStatus(await call('sellerB', 'POST', `/api/inquiries/${inquiry.id}/reply`, { reply: '可以小批量试提，请先现场看货。' }), 200);
+    const buyerDetail = expectStatus(await call('buyer', 'GET', `/api/listings/${vipListingId}`), 200);
+    assert.ok(buyerDetail.my_inquiries.some((x) => x.seller_reply));
+    // 举报 + 存疑
+    const rep = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/report`, { kind: 'report', reason: '描述与实物不符', detail: '测试举报内容' }), 200);
+    assert.ok(rep.ok);
+    const dupRep = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/report`, { kind: 'report', reason: '描述与实物不符', detail: '重复' }), 200);
+    assert.equal(dupRep.already, true);
+    expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/report`, { kind: 'doubt', reason: '', detail: '' }), 200);
+    let opOv = expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    assert.equal(opOv.reports.length, 2);
+    const reportRow = opOv.reports.find((r) => r.kind === 'report');
+    const doubtRow = opOv.reports.find((r) => r.kind === 'doubt');
+    expectStatus(await call('operator', 'POST', `/api/operator/reports/${reportRow.id}/resolve`, { action: 'confirm', note: '测试核实成立', points: 12 }), 200);
+    expectStatus(await call('operator', 'POST', `/api/operator/reports/${doubtRow.id}/resolve`, { action: 'dismiss', note: '测试驳回存疑' }), 200);
+    sellerOv = expectStatus(await call('sellerB', 'GET', '/api/seller/overview'), 200);
+    assert.ok(sellerOv.credit.indicators.violations_count >= 1);
+    assert.equal(sellerOv.credit.events.length >= 1, true);
+    // 货源已下架
+    const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
+    assert.ok(!pub.items.some((x) => x.id === vipListingId));
+    assert.equal((await call('guest', 'GET', `/api/listings/${vipListingId}`)).status, 404);
   });
 
-  let owner2 = null;
-  let ent2 = null;
-  let projectId = null;
-  await step('project publish -> approve -> high-risk screening', async () => {
-    const reg = await register('owner2', { phone: '13900000002', email: 'owner2@test.local', realName: '负责人乙' });
-    owner2 = reg.user;
-    const ce = expectStatus(await call('owner2', 'POST', '/api/account/enterprise/create', {
-      name: '测试置业有限公司', credit_code: 'TESTCODE0002', city: '测试城', contact_name: '负责人乙', contact_phone: '13900000002'
-    }), 200);
-    ent2 = ce.enterprise;
-    expectStatus(await call('super', 'POST', `/api/admin/enterprises/${ent2.id}/approve`, { credit_score: 80 }), 200);
-    const pr = expectStatus(await call('owner2', 'POST', '/api/projects', {
-      title: '测试高安全钢结构工程', description: '自动化测试项目', city: '测试城', stage: '主体施工', risk_level: 'high',
-      budget: '约 1000 万元', deadline: '2027-12-31', qualification_required: 'ISO9001 质量管理体系',
-      materials: [
-        { name: '钢结构', spec: 'H型钢 Q355B', quantity: 1000, unit: '吨', target_price: 5000 },
-        { name: '水泥', spec: 'P.O42.5', quantity: 500, unit: '吨', target_price: 400 }
-      ]
-    }), 200);
-    projectId = pr.id;
-    // 待核验项目不进入列表
-    const listBefore = expectStatus(await call('owner2', 'GET', '/api/projects'), 200);
-    assert.equal(listBefore.total, 0);
-    expectStatus(await call('super', 'POST', `/api/admin/projects/${projectId}/approve`, {}), 200);
-    const listAfter = expectStatus(await call('owner2', 'GET', '/api/projects'), 200);
-    assert.equal(listAfter.total, 1);
+  await step('offline/renew, operator force offline, manual violation, price rule re-evaluation', async () => {
+    // 卖家下架 + 重新上架
+    expectStatus(await call('sellerB', 'POST', `/api/listings/${secondBListing}/offline`, {}), 200);
+    expectStatus(await call('sellerB', 'POST', `/api/listings/${secondBListing}/renew`, {}), 200);
+    // 运营强制下架
+    expectStatus(await call('operator', 'POST', `/api/operator/listings/${ids.bListing2}/offline`, { reason: '测试巡查下架' }), 200);
+    let opOv = expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    assert.ok(!opOv.listings.some((l) => l.id === ids.bListing2));
+    // 手动违规
+    const before = expectStatus(await call('sellerA', 'GET', '/api/seller/overview'), 200).credit.indicators.violations_count;
+    expectStatus(await call('operator', 'POST', `/api/operator/sellers/${sellerA.id}/violation`, { reason: '测试手动违规', points: 10 }), 200);
+    const after = expectStatus(await call('sellerA', 'GET', '/api/seller/overview'), 200).credit.indicators.violations_count;
+    assert.equal(after, before + 1);
+    // 修改角钢行情规则前，先发布一条在售角钢低价货源，用于核验规则变更后的自动重新评估
+    const angle2 = expectStatus(await call('sellerB', 'POST', '/api/listings', urgentBody({
+      category: '角钢', spec: 'L63 测试调价拦截货源', price: 2800, price_reason: '旧库存角钢，急售处理。',
+      contact_phone: '13900000002'
+    })), 200, 'publish angle for rule re-evaluation');
+    assert.equal(angle2.status, 'active');
+    const rule = opOv.priceRules.find((r) => r.category === '角钢');
+    assert.ok(rule);
+    expectStatus(await call('operator', 'POST', `/api/operator/price-rules/${rule.id}`, { market_low: 4500, market_high: 5000, explainable_ratio: 0.65, note: '测试调整区间' }), 200);
+    opOv = expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
+    assert.ok(opOv.appeals.some((a) => a.id === angle2.id && a.status === 'blocked'));
+    const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
+    assert.ok(!pub.items.some((x) => x.id === angle2.id));
+    // 非法价格区间校验
+    const badRule = await call('operator', 'POST', `/api/operator/price-rules/${rule.id}`, { market_low: 5000, market_high: 4500, explainable_ratio: 0.65, note: '' });
+    assert.equal(badRule.status, 400);
   });
 
-  await step('edit project keeps blocked delete and locked quantity guard', async () => {
-    const detail = expectStatus(await call('owner2', 'GET', `/api/projects/${projectId}`), 200);
-    assert.equal(detail.permissions.owner, true);
-    const steel = detail.materials.find((m) => m.name === '钢结构');
-    const cement = detail.materials.find((m) => m.name === '水泥');
-    // 删除有报价/锁定记录的材料稍后测试；这里测试数量低于已锁定数量的拒绝
-    // 先进行报价与锁定，见下一步
-    void steel; void cement;
-  });
-
-  let offerNormal, offerUrgent, offerEconomy;
-  await step('quote, high-risk urgent/economy block, lock and release', async () => {
-    const ov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    const activeSupplier = ov.suppliers.find((s) => s.status === 'active');
-    const baseOffer = ov.offers.find((o) => o.status === 'active' && o.material === '钢结构');
-    offerNormal = baseOffer;
-    // 需要先获取材料 id
-    const detail = expectStatus(await call('owner1', 'GET', `/api/projects/${projectId}`), 200);
-    const steel = detail.materials.find((m) => m.name === '钢结构');
-    const cement = detail.materials.find((m) => m.name === '水泥');
-    const q1 = expectStatus(await call('owner1', 'POST', `/api/projects/${projectId}/quotes`, {
-      material_id: steel.id, offer_id: offerNormal.id, price: 4700, quantity: 600, delivery_days: 10, note: '正常货源报价'
-    }), 200);
-    assert.ok(q1.quote.id > 0);
-
-    // 急售水泥货源
-    const urgent = expectStatus(await call('owner1', 'POST', '/api/offers', {
-      supplier_id: activeSupplier.id, material: '水泥', spec: 'P.O42.5', monthly_qty: 500, unit: '吨', price: 330, cost: 350, lead_days: 3,
-      source_type: 'urgent', quality_grade: 'B', note: '急售水泥',
-      urgent_reason: '清仓', batch: 'B1', warehouse: '测试仓', production_date: '2026-10-01', usage_limit: '仅限非结构部位', inspection_note: '自检报告'
-    }), 200);
-    offerUrgent = { id: urgent.id };
-    expectStatus(await call('super', 'POST', `/api/admin/offers/${urgent.id}/approve`, {}), 200);
-    const blocked = await call('owner1', 'POST', `/api/projects/${projectId}/quotes`, {
-      material_id: cement.id, offer_id: urgent.id, price: 330, quantity: 100, delivery_days: 3
-    });
-    assert.equal(blocked.status, 409, 'high-risk urgent quote should be blocked');
-
-    const economy = expectStatus(await call('owner1', 'POST', '/api/offers', {
-      supplier_id: activeSupplier.id, material: '水泥', spec: 'P.O42.5 经济袋装', monthly_qty: 500, unit: '吨', price: 300, cost: 310, lead_days: 3,
-      source_type: 'economy', quality_grade: 'C', note: '经济型水泥'
-    }), 200);
-    offerEconomy = { id: economy.id };
-    expectStatus(await call('super', 'POST', `/api/admin/offers/${economy.id}/approve`, {}), 200);
-    const blocked2 = await call('owner1', 'POST', `/api/projects/${projectId}/quotes`, {
-      material_id: cement.id, offer_id: economy.id, price: 300, quantity: 100
-    });
-    assert.equal(blocked2.status, 409);
-
-    // 自己企业项目不能报价
-    const selfQuote = await call('owner2', 'POST', `/api/projects/${projectId}/quotes`, {
-      material_id: steel.id, offer_id: offerNormal.id, price: 4700, quantity: 10
-    });
-    assert.ok([400, 403, 404, 409].includes(selfQuote.status));
-
-    // 高安全匹配屏蔽急售与经济型
-    const match = expectStatus(await call('owner2', 'GET', `/api/matching?projectId=${projectId}`), 200);
-    const cementMatch = match.materials.find((m) => m.material.name === '水泥');
-    assert.equal(cementMatch.candidates.length, 0);
-    assert.ok(cementMatch.screened >= 2);
-
-    // 项目方查看报价并锁定
-    const detail2 = expectStatus(await call('owner2', 'GET', `/api/projects/${projectId}`), 200);
-    const quote = detail2.quotes.find((q) => q.material_id === steel.id);
-    assert.ok(quote, 'owner should see quote');
-    const lock = expectStatus(await call('owner2', 'POST', `/api/projects/${projectId}/locks`, {
-      material_id: steel.id, quote_id: quote.id, quantity: 100, note: '测试锁定'
-    }), 200);
-    const detail3 = expectStatus(await call('owner2', 'GET', `/api/projects/${projectId}`), 200);
-    assert.equal(detail3.materials.find((m) => m.id === steel.id).locked_quantity, 100);
-    // 超过剩余数量应拒绝
-    const over = await call('owner2', 'POST', `/api/projects/${projectId}/locks`, { material_id: steel.id, quote_id: quote.id, quantity: 1000 });
-    assert.equal(over.status, 409);
-    // 非项目方不能锁定
-    const notOwner = await call('owner1', 'POST', `/api/projects/${projectId}/locks`, { material_id: steel.id, quote_id: quote.id, quantity: 10 });
-    assert.equal(notOwner.status, 403);
-    expectStatus(await call('owner2', 'POST', `/api/locks/${lock.id}/release`, {}), 200);
-    const detail4 = expectStatus(await call('owner2', 'GET', `/api/projects/${projectId}`), 200);
-    assert.equal(detail4.materials.find((m) => m.id === steel.id).locked_quantity, 0);
-
-    // 编辑项目：数量低于已锁定数量应拒绝（先锁定再次）
-    expectStatus(await call('owner2', 'POST', `/api/projects/${projectId}/locks`, { material_id: steel.id, quote_id: quote.id, quantity: 100 }), 200);
-    const editBlocked = await call('owner2', 'PUT', `/api/projects/${projectId}`, {
-      title: '测试高安全钢结构工程', city: '测试城', stage: '主体施工', risk_level: 'high', qualification_required: 'ISO9001 质量管理体系',
-      materials: [{ id: steel.id, name: '钢结构', spec: 'H型钢 Q355B', quantity: 50, unit: '吨', target_price: 5000 }, { id: cement.id, name: '水泥', spec: 'P.O42.5', quantity: 500, unit: '吨', target_price: 400 }]
-    });
-    assert.equal(editBlocked.status, 409);
-  });
-
-  let p3, p4;
-  await step('invite, join, exit, primary transfer', async () => {
-    p3 = (await register('p3', { phone: '13900000003', email: 'p3@test.local', realName: '成员丙' })).user;
-    p4 = (await register('p4', { phone: '13900000004', email: 'p4@test.local', realName: '成员丁' })).user;
-
-    // owner1 邀请 p3
-    expectStatus(await call('owner1', 'POST', '/api/enterprise/invitations', { identifier: '13900000003', note: '邀请加入测试企业' }), 200);
-    const p3ov = expectStatus(await call('p3', 'GET', '/api/account/overview'), 200);
-    assert.equal(p3ov.invitations.length, 1);
-    expectStatus(await call('p3', 'POST', `/api/account/invitations/${p3ov.invitations[0].id}/accept`, {}), 200);
-    let eov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    assert.equal(eov.members.filter((m) => m.status === 'active').length, 2);
-
-    // p4 申请加入
-    expectStatus(await call('p4', 'POST', '/api/account/enterprise/join', { name: '测试建工有限公司', credit_code: 'TESTCODE0001', message: '测试加入' }), 200);
-    eov = expectStatus(await call('p3', 'GET', '/api/enterprise/overview'), 200);
-    assert.equal(eov.joinRequests.length, 1);
-    expectStatus(await call('p3', 'POST', `/api/enterprise/join-requests/${eov.joinRequests[0].id}/approve`, {}), 200);
-    eov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    assert.ok(eov.members.some((m) => m.id === p4.id && m.status === 'active'));
-
-    // p4 申请退出，owner1 审批
-    expectStatus(await call('p4', 'POST', '/api/account/enterprise/exit', { reason: '测试退出' }), 200);
-    eov = expectStatus(await call('owner1', 'GET', '/api/enterprise/overview'), 200);
-    const exitReq = eov.exitRequests.find((r) => r.user_id === p4.id);
-    assert.ok(exitReq);
-    expectStatus(await call('owner1', 'POST', `/api/enterprise/exit-requests/${exitReq.id}/approve`, {}), 200);
-    const p4ov = expectStatus(await call('p4', 'GET', '/api/account/overview'), 200);
-    assert.equal(p4ov.user.membership, null);
-
-    // 第一负责人转交，然后原第一负责人退出
-    expectStatus(await call('owner1', 'POST', '/api/enterprise/transfer-primary', { userId: p3.id }), 200);
-    const p1exit = await call('owner1', 'POST', '/api/account/enterprise/exit', { reason: '转交后退出' });
-    // 转交后 owner1 是普通负责人，可以申请退出
-    expectStatus(p1exit, 200);
-    eov = expectStatus(await call('p3', 'GET', '/api/enterprise/overview'), 200);
-    assert.equal(eov.membership.primary, true);
-    const exitReq1 = eov.exitRequests.find((r) => r.user_id === owner1.id);
-    expectStatus(await call('p3', 'POST', `/api/enterprise/exit-requests/${exitReq1.id}/approve`, {}), 200);
-    const o1ov = expectStatus(await call('owner1', 'GET', '/api/account/overview'), 200);
-    assert.equal(o1ov.user.membership, null);
-    // 现在的企业主是 p3，后续用 p3 作为企业负责人
-  });
-
-  let adminCandidate;
-  await step('admin application, approval, restriction, revoke, reapply', async () => {
-    adminCandidate = (await register('p5', { phone: '13900000005', email: 'p5@test.local', realName: '申请管理员' })).user;
-    expectStatus(await call('p5', 'POST', '/api/account/admin-apply', { reason: '希望参与审核' }), 200);
-    let ov = expectStatus(await call('super', 'GET', '/api/admin/overview'), 200);
-    const app = ov.adminApplications.find((a) => a.user_id === adminCandidate.id);
-    assert.ok(app);
-    expectStatus(await call('super', 'POST', `/api/admin/admin-applications/${app.id}/approve`, {}), 200);
-    const me = expectStatus(await call('p5', 'GET', '/api/auth/me'), 200);
-    assert.equal(me.user.isAdmin, true);
-    assert.equal(me.user.role, 'platform_admin');
-    const entCreate = await call('p5', 'POST', '/api/account/enterprise/create', { name: '管理员企业', credit_code: 'ADMINCODE0001', city: '测试城', contact_name: '测试', contact_phone: '13900000005' });
-    assert.equal(entCreate.status, 403);
-    expectStatus(await call('super', 'POST', `/api/admin/admins/${adminCandidate.id}/revoke`, {}), 200);
-    const stale = await call('p5', 'GET', '/api/account/overview');
-    assert.equal(stale.status, 401, 'revoked admin sessions should be cleared');
-    const login = expectStatus(await call('p5', 'POST', '/api/auth/login-password', { identifier: '13900000005', password: PASSWORD }), 200);
-    assert.equal(login.user.isAdmin, false);
-    expectStatus(await call('p5', 'POST', '/api/account/admin-apply', { reason: '重新申请' }), 200);
-  });
-
-  await step('credit records, clue moderation, announcements, SSRF guard', async () => {
-    expectStatus(await call('super', 'POST', '/api/admin/credit-records', {
-      enterprise_id: ent2.id, kind: 'honor', title: '测试荣誉记录', summary: '测试摘要', source_name: '测试商会', source_url: 'https://example.org/test', published_at: '2026-12-01'
-    }), 200);
-    let detail = expectStatus(await call('p3', 'GET', `/api/enterprises/${ent2.id}`), 200);
-    assert.ok(detail.records.some((r) => r.title === '测试荣誉记录'));
-    // 提交线索
-    expectStatus(await call('p5', 'POST', '/api/clues', {
-      enterprise_id: ent2.id, kind: 'report', title: '测试举报线索', detail: '这是一条用于自动化测试的举报线索内容。', source_url: ''
-    }), 200);
-    const ov = expectStatus(await call('super', 'GET', '/api/admin/overview'), 200);
-    const clue = ov.pending.clues.find((c) => c.title === '测试举报线索');
-    assert.ok(clue);
-    expectStatus(await call('super', 'POST', `/api/admin/clues/${clue.id}/accept`, { credit_kind: 'violation', credit_title: '测试举报核实', credit_summary: '经核验成立', admin_note: '测试处理' }), 200);
-    detail = expectStatus(await call('p3', 'GET', `/api/enterprises/${ent2.id}`), 200);
-    assert.ok(detail.records.some((r) => r.title === '测试举报核实'));
-    assert.ok(detail.acceptedClues.some((c) => c.title === '测试举报线索'));
-
-    expectStatus(await call('super', 'POST', '/api/admin/announcements', {
-      title: '测试商会公开公告', source_name: '测试商会', source_url: 'https://example.org/notice', published_at: '2026-12-02', summary: '测试公告摘要', content: '测试公告正文内容'
-    }), 200);
-    const ann = expectStatus(await call('p3', 'GET', '/api/announcements'), 200);
-    assert.ok(ann.items.some((a) => a.title === '测试商会公开公告'));
-    const ssrf = await call('super', 'POST', '/api/admin/announcements/fetch', { url: `${base}/api/health` });
-    assert.equal(ssrf.status, 400, 'localhost fetch must be blocked');
-  });
-
-  await step('file upload, bid parsing fallback, protected download', async () => {
-    const text = '测试钢结构项目招标文件\n预算：约 1200 万元\n工期：180 日历天\n钢结构 H型钢 Q355B 数量 800 吨\n水泥 P.O42.5 数量 500 吨\n';
-    const res = await fetch(`${base}/api/uploads?kind=bid&filename=${encodeURIComponent('测试标书.txt')}`, {
-      method: 'POST', headers: { cookie: session('owner2').cookie, 'content-type': 'application/octet-stream' }, body: text
-    });
-    const up = expectStatus({ status: res.status, data: await res.json() }, 200, 'upload bid');
-    assert.ok(up.id > 0);
-    const parsed = expectStatus(await call('owner2', 'POST', '/api/ai/parse-bid', { fileId: up.id }), 200);
-    assert.ok(parsed.materials.length >= 2, 'heuristic should find materials');
-    assert.ok(parsed.materials.some((m) => m.name === '钢结构'));
-    const guestDownload = await fetch(`${base}/uploads/${up.id}`);
-    assert.equal(guestDownload.status, 401);
-    const ownerDownload = await fetch(`${base}/uploads/${up.id}`, { headers: { cookie: session('owner2').cookie } });
-    assert.equal(ownerDownload.status, 200);
-    assert.match(ownerDownload.headers.get('content-disposition') || '', /attachment/);
-  });
-
-  await step('guest AI chat local fallback mentions platform boundary', async () => {
-    const r = await call('guest-ai', 'POST', '/api/ai/chat', { message: '寻建平台做支付和担保吗？' });
-    const d = expectStatus(r, 200);
-    assert.equal(d.source, 'local');
-    assert.match(d.reply, /不设支付|资金池|担保/);
-  });
-
-  await step('password reset invalidates sessions and changes password', async () => {
-    await register('p6', { phone: '13900000006', email: 'p6@test.local', realName: '重置测试' });
-    const codeRes = expectStatus(await call('p6', 'POST', '/api/auth/request-code', { identifier: 'p6@test.local', purpose: 'reset' }), 200);
-    const newPassword = 'NewPass5678';
-    expectStatus(await call('p6', 'POST', '/api/auth/password/reset', { identifier: 'p6@test.local', code: codeRes.demoCode, password: newPassword }), 200);
-    const oldSession = await call('p6', 'GET', '/api/account/overview');
-    assert.equal(oldSession.status, 401);
-    const oldLogin = await call('p6-login', 'POST', '/api/auth/login-password', { identifier: 'p6@test.local', password: PASSWORD });
-    assert.equal(oldLogin.status, 401);
-    const newLogin = expectStatus(await call('p6-login', 'POST', '/api/auth/login-password', { identifier: '13900000006', password: newPassword }), 200);
-    assert.equal(newLogin.user.role, 'individual');
+  await step('password reset invalidates sessions', async () => {
+    const u = await register('resetUser', { phone: '13900000004', email: 'reset@test.local', realName: '重置测试' });
+    const codeRes = expectStatus(await call('resetUser', 'POST', '/api/auth/request-code', { identifier: 'reset@test.local', purpose: 'reset' }), 200);
+    expectStatus(await call('resetUser', 'POST', '/api/auth/password/reset', { identifier: 'reset@test.local', code: codeRes.demoCode, password: 'ResetPass5678' }), 200);
+    const meAfterReset = expectStatus(await call('resetUser', 'GET', '/api/auth/me'), 200);
+    assert.equal(meAfterReset.user, null);
+    assert.equal((await call('resetUser2', 'POST', '/api/auth/login-password', { identifier: '13900000004', password: PASSWORD })).status, 401);
+    const nl = expectStatus(await call('resetUser2', 'POST', '/api/auth/login-password', { identifier: '13900000004', password: 'ResetPass5678' }), 200);
+    assert.equal(nl.user.name, '重置测试');
+    void u;
   });
 
   console.log('\nAll smoke tests passed.');

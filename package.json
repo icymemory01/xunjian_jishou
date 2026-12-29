@@ -1,8 +1,8 @@
 {
   "name": "xunjian-jishou",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "寻建 · 建筑建材智能撮合与信用展示平台（独立架构版）",
+  "description": "寻建 · 建材积压物资撮合平台（急售区）",
   "type": "commonjs",
   "scripts": {
     "start": "node server/server.js",

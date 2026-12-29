@@ -19,14 +19,9 @@ if (config.seedDemo && Number(db.get('SELECT COUNT(*) AS c FROM users').c) === 0
 const router = new Router();
 require('./src/routes/auth').registerRoutes(router);
 require('./src/routes/account').registerRoutes(router);
-require('./src/routes/enterprise').registerRoutes(router);
-require('./src/routes/suppliers').registerRoutes(router);
-require('./src/routes/offers').registerRoutes(router);
-require('./src/routes/projects').registerRoutes(router);
-require('./src/routes/matching').registerRoutes(router);
-require('./src/routes/credit').registerRoutes(router);
-require('./src/routes/ai').registerRoutes(router);
-require('./src/routes/admin').registerRoutes(router);
+require('./src/routes/listings').registerRoutes(router);
+require('./src/routes/seller').registerRoutes(router);
+require('./src/routes/operator').registerRoutes(router);
 require('./src/routes/misc').registerRoutes(router);
 
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -63,8 +58,8 @@ server.requestTimeout = 120000;
 server.keepAliveTimeout = 5000;
 
 server.listen(config.port, config.host, () => {
-  console.log(`[xunjian] 寻建 · xunjian-jishou listening on http://${config.host}:${config.port}`);
-  console.log(`[xunjian] data=${config.dataDir} uploads=${config.uploadsDir} ai=${config.ai.configured ? 'configured' : 'local-fallback'} seed=${config.seedDemo}`);
+  console.log(`[xunjian] 寻建 · 急售区 listening on http://${config.host}:${config.port}`);
+  console.log(`[xunjian] data=${config.dataDir} uploads=${config.uploadsDir} seed=${config.seedDemo} seedSafe=${config.seedSafe}`);
 });
 
 let closing = false;

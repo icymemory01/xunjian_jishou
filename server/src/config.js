@@ -36,8 +36,9 @@ function numberEnv(name, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-const superAdminIdentifiers = new Set(
-  String(process.env.XUNJIAN_SUPER_ADMIN_IDENTIFIERS || '')
+const identifiersRaw = process.env.XUNJIAN_OPERATOR_IDENTIFIERS || process.env.XUNJIAN_SUPER_ADMIN_IDENTIFIERS || '';
+const operatorIdentifiers = new Set(
+  String(identifiersRaw)
     .split(',')
     .map((v) => v.trim().toLowerCase())
     .filter(Boolean)
@@ -56,15 +57,11 @@ const config = {
   cookieSecure: process.env.XUNJIAN_COOKIE_SECURE === '1',
   otpMode: process.env.XUNJIAN_OTP_MODE || 'demo',
   seedDemo: process.env.XUNJIAN_SEED_DEMO === '1',
+  seedSafe: process.env.XUNJIAN_SEED_SAFE === '1',
   publicOrigin: process.env.XUNJIAN_PUBLIC_ORIGIN || '',
-  siteName: '寻建',
-  ai: {
-    baseUrl: String(process.env.XUNJIAN_AI_BASE_URL || '').replace(/\/+$/, ''),
-    apiKey: process.env.XUNJIAN_AI_API_KEY || '',
-    model: process.env.XUNJIAN_AI_MODEL || 'deepseek-chat',
-    configured: Boolean(process.env.XUNJIAN_AI_API_KEY && process.env.XUNJIAN_AI_BASE_URL)
-  },
-  superAdminIdentifiers
+  operatorContact: process.env.XUNJIAN_OPERATOR_CONTACT || '',
+  siteName: '寻建 · 建材积压物资撮合平台（急售区）',
+  operatorIdentifiers
 };
 
 module.exports = config;

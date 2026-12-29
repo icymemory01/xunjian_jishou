@@ -2,42 +2,32 @@ import { state, loadBootstrap } from './store.js';
 import { apiFetch } from './api.js';
 import { $, esc, toast, roleLabel, initials, closeModal, handleError } from './ui.js';
 import { homeView } from './views/home.js';
-import { authView } from './views/auth.js';
-import { projectListView, projectDetailView } from './views/projects.js';
+import { listingsListView, listingDetailView } from './views/listings.js';
 import { publishView } from './views/publish.js';
-import { offerListView, offerDetailView } from './views/offers.js';
-import { matchingView } from './views/matching.js';
-import { creditListView, creditDetailView, announcementListView } from './views/credit.js';
-import { accountView } from './views/account.js';
-import { enterpriseView } from './views/enterprise.js';
-import { adminView } from './views/admin.js';
-import { mountAIWidget } from './views/ai.js';
+import { sellerView } from './views/seller.js';
+import { operatorView } from './views/operator.js';
+import { helpView } from './views/help.js';
+import { authView } from './views/auth.js';
 
 const routes = [
-  { name: 'home', pattern: '/', view: homeView, auth: false, title: '寻建 · 建筑建材智能撮合与信用展示平台' },
+  { name: 'home', pattern: '/', view: homeView, auth: false, title: '寻建 · 建材积压物资撮合平台（急售区）' },
   { name: 'login', pattern: '/login', view: authView, auth: false, authPage: true, title: '登录' },
-  { name: 'projects', pattern: '/projects', view: projectListView, auth: true, title: '项目大厅' },
-  { name: 'publish', pattern: '/projects/new', view: publishView, auth: true, title: '发布项目需求' },
-  { name: 'projectEdit', pattern: '/projects/:id/edit', view: publishView, auth: true, title: '编辑项目需求' },
-  { name: 'projectDetail', pattern: '/projects/:id', view: projectDetailView, auth: true, title: '项目详情' },
-  { name: 'offers', pattern: '/offers', view: offerListView, auth: true, title: '货源大厅' },
-  { name: 'offerDetail', pattern: '/offers/:id', view: offerDetailView, auth: true, title: '货源详情' },
-  { name: 'matching', pattern: '/matching', view: matchingView, auth: true, title: '智能匹配' },
-  { name: 'credit', pattern: '/credit', view: creditListView, auth: true, title: '信用中心' },
-  { name: 'creditDetail', pattern: '/credit/:id', view: creditDetailView, auth: true, title: '企业信用档案' },
-  { name: 'announcements', pattern: '/announcements', view: announcementListView, auth: true, title: '商会公告' },
-  { name: 'account', pattern: '/account', view: accountView, auth: true, title: '个人中心' },
-  { name: 'enterprise', pattern: '/enterprise', view: enterpriseView, auth: true, title: '企业中心' },
-  { name: 'admin', pattern: '/admin', view: adminView, auth: true, admin: true, title: '平台工作台' }
+  { name: 'offers', pattern: '/offers', view: listingsListView, auth: false, title: '货源大厅' },
+  { name: 'urgent', pattern: '/urgent', view: listingsListView, auth: false, title: '急售区' },
+  { name: 'listingDetail', pattern: '/listings/:id', view: listingDetailView, auth: false, title: '货源详情' },
+  { name: 'seller', pattern: '/seller', view: sellerView, auth: true, title: '卖家中心' },
+  { name: 'publish', pattern: '/seller/publish', view: publishView, auth: true, title: '发布货源' },
+  { name: 'publishEdit', pattern: '/seller/publish/:id', view: publishView, auth: true, title: '编辑货源' },
+  { name: 'operator', pattern: '/operator', view: operatorView, auth: true, operator: true, title: '平台运营台' },
+  { name: 'help', pattern: '/help', view: helpView, auth: false, title: '帮助与规则' }
 ];
 
 const NAV = [
   { path: '/', label: '首页' },
-  { path: '/projects', label: '项目大厅' },
   { path: '/offers', label: '货源大厅' },
-  { path: '/matching', label: '智能匹配' },
-  { path: '/credit', label: '信用中心' },
-  { path: '/announcements', label: '公告' }
+  { path: '/urgent', label: '急售区' },
+  { path: '/seller', label: '卖家中心' },
+  { path: '/help', label: '帮助与规则' }
 ];
 
 function parseCurrent() {
@@ -73,64 +63,55 @@ function linkActive(path, current) {
   return current === path || current.startsWith(`${path}/`);
 }
 
-function renderChrome(current) {
-  const links = NAV.concat(state.user && !state.user.isAdmin && state.user.membership ? [{ path: '/enterprise', label: '企业中心' }] : [])
-    .concat(state.user && state.user.isAdmin ? [{ path: '/admin', label: '工作台' }] : []);
-
-  const desktopLinks = links.map((link) => `<a href="#${link.path}" class="${linkActive(link.path, current) ? 'active' : ''}">${esc(link.label)}</a>`).join('');
-  $('#nav-links').innerHTML = desktopLinks;
-
-  let actions = '';
-  if (state.user) {
-    actions = `
-      <a class="user-chip" href="#/account" title="个人中心">
-        <span class="avatar">${esc(initials(state.user.name))}</span>
-        <span class="user-chip-text">
-          <span class="user-chip-name">${esc(state.user.name)}</span>
-          <span class="user-chip-role">${esc(roleLabel(state.user))}</span>
-        </span>
-      </a>
-      <button class="icon-btn" type="button" data-logout title="退出登录" aria-label="退出登录">${logoutIcon()}</button>`;
-  } else {
-    actions = `<a class="btn btn-primary btn-sm" href="#/login">登录 / 注册</a>`;
-  }
-  $('#nav-actions').innerHTML = actions;
-
-  const mobileLinks = links.map((link) => `<a href="#${link.path}" class="${linkActive(link.path, current) ? 'active' : ''}">${esc(link.label)}</a>`).join('');
-  let mobileTop = '';
-  if (state.user) {
-    mobileTop = `
-      <div class="mobile-user">
-        <span class="avatar">${esc(initials(state.user.name))}</span>
-        <div>
-          <div class="mobile-user-name">${esc(state.user.name)}</div>
-          <div class="small muted">${esc(roleLabel(state.user))} · ${esc(state.user.city || '未填写城市')}</div>
-        </div>
-      </div>
-      <div class="mobile-menu-group">
-        ${mobileLinks}
-        <a href="#/account" class="${linkActive('/account', current) ? 'active' : ''}">个人中心</a>
-      </div>
-      <div class="mobile-menu-group">
-        <button type="button" data-logout>退出登录</button>
-      </div>`;
-  } else {
-    mobileTop = `
-      <div class="mobile-menu-group">${mobileLinks}</div>
-      <div class="mobile-menu-group">
-        <a class="btn btn-primary" href="#/login">登录</a>
-        <a class="btn btn-outline" href="#/login?tab=register">注册个人账号</a>
-      </div>`;
-  }
-  $('#mobile-menu').innerHTML = mobileTop;
+function userRoleText(user) {
+  return user.isOperator ? '平台运营' : '普通用户';
 }
 
 function logoutIcon() {
   return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>';
 }
 
-function isMobileMenuOpen() {
-  return !$('#mobile-menu').hidden && $('#mobile-menu').classList.contains('open');
+function renderChrome(current) {
+  const links = NAV.slice();
+  if (state.user && state.user.isOperator) links.push({ path: '/operator', label: '运营台' });
+  const linkHtml = links.map((link) => `<a href="#${link.path}" class="${linkActive(link.path, current) ? 'active' : ''}">${esc(link.label)}</a>`).join('');
+  $('#nav-links').innerHTML = linkHtml;
+
+  if (state.user) {
+    $('#nav-actions').innerHTML = `
+      <a class="user-chip" href="#/seller" title="卖家中心">
+        <span class="avatar">${esc(initials(state.user.name))}</span>
+        <span class="user-chip-text">
+          <span class="user-chip-name">${esc(state.user.name)}</span>
+          <span class="user-chip-role">${esc(userRoleText(state.user))}</span>
+        </span>
+      </a>
+      <button class="icon-btn" type="button" data-logout title="退出登录" aria-label="退出登录">${logoutIcon()}</button>`;
+  } else {
+    $('#nav-actions').innerHTML = '<a class="btn btn-primary btn-sm" href="#/login">登录 / 注册</a>';
+  }
+
+  let mobile = '';
+  if (state.user) {
+    mobile = `
+      <div class="mobile-user">
+        <span class="avatar">${esc(initials(state.user.name))}</span>
+        <div>
+          <div class="mobile-user-name">${esc(state.user.name)}</div>
+          <div class="small muted">${esc(userRoleText(state.user))} · ${esc(state.user.city || '未填写城市')}</div>
+        </div>
+      </div>
+      <div class="mobile-menu-group">${linkHtml}<a href="#/seller" class="${linkActive('/seller', current) ? 'active' : ''}">卖家中心</a></div>
+      <div class="mobile-menu-group"><button type="button" data-logout>退出登录</button></div>`;
+  } else {
+    mobile = `
+      <div class="mobile-menu-group">${linkHtml}</div>
+      <div class="mobile-menu-group">
+        <a class="btn btn-primary" href="#/login">登录</a>
+        <a class="btn btn-outline" href="#/login?tab=register">注册账号</a>
+      </div>`;
+  }
+  $('#mobile-menu').innerHTML = mobile;
 }
 
 function closeMobileMenu() {
@@ -159,6 +140,7 @@ function navigate(path) {
 async function handleLogout() {
   try {
     await apiFetch('/auth/logout', { method: 'POST' });
+    sessionStorage.removeItem('xj_urgent_risk_ack');
     await loadBootstrap();
     toast('已退出登录', 'success');
     closeModal();
@@ -167,9 +149,7 @@ async function handleLogout() {
     renderChrome(parseCurrent().path);
     if (raw === '/') window.dispatchEvent(new Event('xj:refresh'));
     else location.hash = '#/';
-  } catch (err) {
-    handleError(err);
-  }
+  } catch (err) { handleError(err); }
 }
 
 let renderSeq = 0;
@@ -177,7 +157,7 @@ let cleanupFn = null;
 let lastRaw = null;
 let unauthorizedHandling = false;
 
-const LOADING_HTML = `<div class="page-loading"><span class="spinner"></span><p>正在加载…</p></div>`;
+const LOADING_HTML = '<div class="page-loading"><span class="spinner"></span><p>正在加载…</p></div>';
 
 function errorMarkup(message) {
   return `<div class="page-error"><div class="empty-icon">!</div><h2>页面暂时无法显示</h2><p>${esc(message || '请稍后再试')}</p><button class="btn btn-primary" id="retry-btn" type="button">重新加载</button></div>`;
@@ -186,12 +166,7 @@ function errorMarkup(message) {
 async function renderRoute() {
   const seq = ++renderSeq;
   const { raw, path, query } = parseCurrent();
-
-  try {
-    await loadBootstrap();
-  } catch (_) {
-    // 保留已有状态，继续渲染；接口错误会在具体页面显示
-  }
+  try { await loadBootstrap(); } catch (_) { /* keep previous state */ }
   if (seq !== renderSeq) return;
 
   const matched = matchRoute(path);
@@ -202,8 +177,8 @@ async function renderRoute() {
 
   if (!matched) {
     if (cleanupFn) { cleanupFn(); cleanupFn = null; }
-    document.title = '页面不存在 · 寻建';
-    app.innerHTML = `<div class="page-error"><div class="empty-icon">?</div><h2>页面不存在</h2><p>这个地址没有对应的页面，可能已被移动。</p><a class="btn btn-primary" href="#/">回到首页</a></div>`;
+    document.title = '页面不存在 · 寻建急售区';
+    app.innerHTML = `<div class="page-error"><div class="empty-icon">?</div><h2>页面不存在</h2><p>这个地址没有对应的页面，可能已移动。</p><a class="btn btn-primary" href="#/">回到首页</a></div>`;
     lastRaw = raw;
     window.scrollTo(0, 0);
     return;
@@ -212,12 +187,12 @@ async function renderRoute() {
   const { route, params } = matched;
   if (route.auth && !state.user) {
     const next = encodeURIComponent(raw);
-    toast('请先登录后查看', 'info');
-    if (location.hash !== `#/login?next=${next}`) location.hash = `#/login?next=${next}`;
+    toast('请先登录后继续', 'info');
+    if (!location.hash.startsWith('#/login')) location.hash = `#/login?next=${next}`;
     return;
   }
-  if (route.admin && !(state.user && state.user.isAdmin)) {
-    toast('需要平台管理员权限', 'error');
+  if (route.operator && !(state.user && state.user.isOperator)) {
+    toast('需要平台运营权限', 'error');
     navigate('/');
     return;
   }
@@ -226,7 +201,7 @@ async function renderRoute() {
   const previousScroll = window.scrollY;
   if (cleanupFn) { cleanupFn(); cleanupFn = null; }
   app.innerHTML = LOADING_HTML;
-  window.scrollTo(0, 0);
+  if (!isRefresh) window.scrollTo(0, 0);
 
   try {
     const result = await route.view({ params, query, raw, route });
@@ -238,7 +213,8 @@ async function renderRoute() {
     const pageTitle = result.title || route.title;
     document.title = pageTitle && pageTitle.includes('寻建') ? pageTitle : `${pageTitle} · 寻建`;
     if (result.afterRender) result.afterRender();
-    window.scrollTo(0, isRefresh ? previousScroll : 0);
+    if (!isRefresh) window.scrollTo(0, 0);
+    else window.scrollTo(0, previousScroll);
     lastRaw = raw;
   } catch (err) {
     if (seq !== renderSeq) return;
@@ -256,44 +232,31 @@ async function handleUnauthorized() {
   unauthorizedHandling = true;
   try {
     await loadBootstrap();
-    const { path, raw, query } = parseCurrent();
+    const { path, raw } = parseCurrent();
     renderChrome(path);
     if (path !== '/login' && !location.hash.startsWith('#/login')) {
       toast('登录状态已失效，请重新登录', 'warn');
       location.hash = `#/login?next=${encodeURIComponent(raw)}`;
     }
-  } catch (_) {
-    // ignore
-  } finally {
-    setTimeout(() => { unauthorizedHandling = false; }, 600);
-  }
+  } catch (_) { /* ignore */ }
+  finally { setTimeout(() => { unauthorizedHandling = false; }, 600); }
 }
 
 function initGlobalEvents() {
   const toggle = document.getElementById('nav-toggle');
-  if (toggle) {
-    toggle.addEventListener('click', (e) => { e.stopPropagation(); toggleMobileMenu(); });
-  }
+  if (toggle) toggle.addEventListener('click', (e) => { e.stopPropagation(); toggleMobileMenu(); });
   document.addEventListener('click', async (e) => {
     const logoutBtn = e.target.closest('[data-logout]');
-    if (logoutBtn) {
-      e.preventDefault();
-      await handleLogout();
-      return;
-    }
+    if (logoutBtn) { e.preventDefault(); await handleLogout(); return; }
     if (e.target.closest('#mobile-menu a')) closeMobileMenu();
   });
   window.addEventListener('hashchange', renderRoute);
   window.addEventListener('xj:refresh', renderRoute);
   window.addEventListener('xj:unauthorized', handleUnauthorized);
-  window.addEventListener('storage', (e) => {
-    if (e.key === 'xj_session_hint') loadBootstrap().then(() => renderRoute()).catch(() => {});
-  });
 }
 
 async function boot() {
   initGlobalEvents();
-  mountAIWidget();
   if (!location.hash) history.replaceState(null, '', '#/');
   await renderRoute();
 }
