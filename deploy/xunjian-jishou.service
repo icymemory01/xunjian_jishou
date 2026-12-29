@@ -18,7 +18,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/xunjian-jishou/server/data /opt/xunjian-jishou/server/uploads
+# 共享数据库模式：新站与 xunjian 共用 /opt/xunjian/server/data/xunjian.db。
+# ProtectSystem=strict 下必须显式允许写入旧站数据目录。
+ReadWritePaths=/opt/xunjian-jishou/server/data /opt/xunjian-jishou/server/uploads /opt/xunjian/server/data
 
 [Install]
 WantedBy=multi-user.target

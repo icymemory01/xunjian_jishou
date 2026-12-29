@@ -26,23 +26,30 @@ function isOperatorIdentifier(identifier) {
 function getUserByIdentifier(db, identifier) {
   const raw = String(identifier || '').trim();
   if (!raw) return null;
-  if (raw.includes('@')) return db.get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', normalizeEmail(raw));
-  return db.get('SELECT * FROM users WHERE phone = ?', raw);
+  if (raw.includes('@')) {
+    const email = normalizeEmail(raw);
+    return db.get('SELECT * FROM users WHERE email = ? COLLATE NOCASE OR account = ? COLLATE NOCASE LIMIT 1', email, email);
+  }
+  return db.get('SELECT * FROM users WHERE phone = ? OR account = ? LIMIT 1', raw, raw);
+}
+
+function isLegacyAdmin(user) {
+  return Boolean(user && (Number(user.is_admin) === 1 || Number(user.is_super_admin) === 1));
 }
 
 function isOperatorUser(user) {
-  return Boolean(user && (user.is_operator || user.isOperator));
+  return Boolean(user && (user.is_operator || user.isOperator || isLegacyAdmin(user)));
 }
 
 function decorateUser(user) {
   if (!user) return null;
   return {
     id: user.id,
-    name: user.name,
-    phone: user.phone,
-    email: user.email,
+    name: user.name || user.company_name || '',
+    phone: user.phone || '',
+    email: user.email || '',
     city: user.city || '',
-    isOperator: Boolean(user.is_operator),
+    isOperator: isOperatorUser(user),
     projectType: user.project_type || 'relaxed',
     vipExpiresAt: user.vip_expires_at || null,
     createdAt: user.created_at
@@ -56,7 +63,7 @@ function requireUser(ctx) {
 
 function requireOperator(ctx) {
   const user = requireUser(ctx);
-  if (!user.is_operator) throw new HttpError(403, '需要平台运营权限');
+  if (!isOperatorUser(user)) throw new HttpError(403, '需要平台运营权限');
   return user;
 }
 

@@ -14,7 +14,7 @@ const BASE_TERM_DAYS = 30;
 const VIP_TERM_DAYS = 90;
 
 function expireListings(db) {
-  db.run("UPDATE listings SET status = 'expired', updated_at = ? WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?", nowISO(), nowISO());
+  db.run("UPDATE jsq_listings SET status = 'expired', updated_at = ? WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?", nowISO(), nowISO());
 }
 
 function isVipUser(user) {
@@ -35,14 +35,14 @@ function occupyingStatus(status) {
 
 function countQuotaUsed(db, sellerId, excludeId = null) {
   if (excludeId) {
-    return Number(db.get("SELECT COUNT(*) AS c FROM listings WHERE seller_id = ? AND status IN ('active','blocked','appealing') AND id != ?", sellerId, excludeId).c);
+    return Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE seller_id = ? AND status IN ('active','blocked','appealing') AND id != ?", sellerId, excludeId).c);
   }
-  return Number(db.get("SELECT COUNT(*) AS c FROM listings WHERE seller_id = ? AND status IN ('active','blocked','appealing')", sellerId).c);
+  return Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE seller_id = ? AND status IN ('active','blocked','appealing')", sellerId).c);
 }
 
 function recordListingEvent(db, listingId, sellerId, type, detail = '', oldPrice = null, newPrice = null) {
   db.run(
-    'INSERT INTO listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     listingId, sellerId, type, detail, oldPrice, newPrice, nowISO()
   );
 }
@@ -198,7 +198,7 @@ function listPublicListings(db, opts = {}) {
 
   const rows = db.all(`
     SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at
-    FROM listings l JOIN users u ON u.id = l.seller_id
+    FROM jsq_listings l JOIN users u ON u.id = l.seller_id
     WHERE ${where.join(' AND ')}
     ORDER BY l.created_at DESC LIMIT 1000
   `, ...params);

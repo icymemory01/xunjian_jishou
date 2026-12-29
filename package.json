@@ -8,6 +8,7 @@
     "start": "node server/server.js",
     "dev": "node server/server.js",
     "test": "node server/tests/smoke.mjs",
+    "test:shared": "node server/tests/shared-db.mjs",
     "seed": "node server/seed.js",
     "reset-db": "node server/scripts/reset-db.js"
   },

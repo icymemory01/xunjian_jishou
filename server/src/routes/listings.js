@@ -66,7 +66,7 @@ function readListingBody(db, body, userId) {
   const contact_wechat = v.text(body.contact_wechat, { label: '微信', max: 60 });
   const images = v.intList(body.images, { label: '货源图片', maxItems: 6 });
   for (const id of images) {
-    if (!db.get('SELECT id FROM files WHERE id = ? AND owner_user_id = ?', id, userId)) {
+    if (!db.get('SELECT id FROM jsq_files WHERE id = ? AND owner_user_id = ?', id, userId)) {
       throw new HttpError(400, '图片附件不存在或无权使用');
     }
   }
@@ -104,7 +104,7 @@ function serializeOwnListing(row) {
 function getListingForOwner(db, listingId, userId) {
   return db.get(`
     SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at
-    FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?
+    FROM jsq_listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?
   `, listingId);
 }
 
@@ -149,11 +149,11 @@ function registerRoutes(router) {
     expireListings(db);
     const row = db.get(`
       SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at
-      FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?
+      FROM jsq_listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?
     `, id);
     if (!row) throw new HttpError(404, '货源不存在');
     const owner = Boolean(user && user.id === row.seller_id);
-    const operator = Boolean(user && user.is_operator);
+    const operator = isOperatorUser(user);
     const publicVisible = row.status === 'active' && row.expires_at >= nowISO();
     if (!publicVisible && !owner && !operator) throw new HttpError(404, '货源不存在或已下架');
     const credits = computeAllSellerCredits(db);
@@ -161,7 +161,7 @@ function registerRoutes(router) {
     const seller = { id: row.seller_id, name: row.seller_name, city: row.seller_city, vip_expires_at: row.seller_vip_expires_at };
     const item = publicListingItem(row, credit, seller);
     item.status = row.status;
-    const rule = db.get('SELECT * FROM price_rules WHERE category = ?', row.category);
+    const rule = db.get('SELECT * FROM jsq_price_rules WHERE category = ?', row.category);
     if (rule) {
       const ev = classifyPrice(rule, row.price);
       item.price_reference = { ...item.price_reference, cutoff: ev.cutoff, rule_low: rule.market_low, rule_high: rule.market_high, rule_ratio: rule.explainable_ratio };
@@ -178,21 +178,21 @@ function registerRoutes(router) {
       item.appeal_at = row.appeal_at;
       item.appeal_reviewed_at = row.appeal_reviewed_at;
     }
-    const doubtCount = Number(db.get("SELECT COUNT(*) AS c FROM reports WHERE listing_id = ? AND kind = 'doubt' AND status = 'open'", id).c);
-    const reportCount = Number(db.get("SELECT COUNT(*) AS c FROM reports WHERE listing_id = ? AND kind = 'report' AND status = 'open'", id).c);
+    const doubtCount = Number(db.get("SELECT COUNT(*) AS c FROM jsq_reports WHERE listing_id = ? AND kind = 'doubt' AND status = 'open'", id).c);
+    const reportCount = Number(db.get("SELECT COUNT(*) AS c FROM jsq_reports WHERE listing_id = ? AND kind = 'report' AND status = 'open'", id).c);
     if (publicVisible) {
-      db.run('UPDATE listings SET views = views + 1 WHERE id = ?', id);
+      db.run('UPDATE jsq_listings SET views = views + 1 WHERE id = ?', id);
       item.views += 1;
     }
     let favorite = false;
     let myInquiries = [];
     if (user) {
-      favorite = Boolean(db.get('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?', user.id, id));
-      myInquiries = db.all('SELECT id, kind, message, intent_quantity, intent_price, seller_reply, status, created_at, replied_at FROM inquiries WHERE listing_id = ? AND buyer_id = ? ORDER BY created_at DESC', id, user.id);
+      favorite = Boolean(db.get('SELECT 1 FROM jsq_favorites WHERE user_id = ? AND listing_id = ?', user.id, id));
+      myInquiries = db.all('SELECT id, kind, message, intent_quantity, intent_price, seller_reply, status, created_at, replied_at FROM jsq_inquiries WHERE listing_id = ? AND buyer_id = ? ORDER BY created_at DESC', id, user.id);
     }
     let events = [];
     if (canManage) {
-      events = db.all('SELECT type, detail, old_price, new_price, created_at FROM listing_events WHERE listing_id = ? ORDER BY created_at DESC LIMIT 50', id);
+      events = db.all('SELECT type, detail, old_price, new_price, created_at FROM jsq_listing_events WHERE listing_id = ? ORDER BY created_at DESC LIMIT 50', id);
     }
     sendJson(res, 200, {
       listing: item,
@@ -230,7 +230,7 @@ function registerRoutes(router) {
     let id;
     db.transaction(() => {
       const r = db.run(`
-        INSERT INTO listings (
+        INSERT INTO jsq_listings (
           seller_id, zone, status, category, spec, diameter, length, material_grade, quantity, unit, price, city, location,
           scene_tags, storage_duration, rust_level, rust_description, shape_description, mixed_specs,
           is_new, has_warranty, has_id_mark, can_inspect, can_small_trial,
@@ -285,7 +285,7 @@ function registerRoutes(router) {
     const expiresAt = republishing ? addDaysISO(now, termDaysFor(user)) : existing.expires_at;
     db.transaction(() => {
       db.run(`
-        UPDATE listings SET zone = ?, status = ?, category = ?, spec = ?, diameter = ?, length = ?, material_grade = ?, quantity = ?, unit = '吨',
+        UPDATE jsq_listings SET zone = ?, status = ?, category = ?, spec = ?, diameter = ?, length = ?, material_grade = ?, quantity = ?, unit = '吨',
           price = ?, city = ?, location = ?, scene_tags = ?, storage_duration = ?, rust_level = ?, rust_description = ?, shape_description = ?, mixed_specs = ?,
           is_new = ?, has_warranty = ?, has_id_mark = ?, can_inspect = ?, can_small_trial = ?, price_reason = ?, negotiable = ?, pickup_required = ?,
           contact_phone = ?, contact_wechat = ?, description = ?, images = ?, price_ref_low = ?, price_ref_high = ?, price_ref_mid = ?, price_deviation = ?, price_check = ?,
@@ -320,7 +320,7 @@ function registerRoutes(router) {
     if (!listing) throw new HttpError(404, '货源不存在');
     if (listing.seller_id !== user.id) throw new HttpError(403, '只能下架自己的货源');
     if (listing.status !== 'active') throw new HttpError(409, '只有已上架的货源可以下架');
-    db.run("UPDATE listings SET status = 'offline', updated_at = ? WHERE id = ?", nowISO(), id);
+    db.run("UPDATE jsq_listings SET status = 'offline', updated_at = ? WHERE id = ?", nowISO(), id);
     recordListingEvent(db, id, user.id, 'offline_seller', '卖家主动下架');
     sendJson(res, 200, { ok: true, message: '货源已下架' });
   });
@@ -341,7 +341,7 @@ function registerRoutes(router) {
     const expires = addDaysISO(now, termDaysFor(user));
     db.transaction(() => {
       db.run(`
-        UPDATE listings SET status = ?, blocked_reason = ?, updated_at = ?, published_at = ?, expires_at = ?,
+        UPDATE jsq_listings SET status = ?, blocked_reason = ?, updated_at = ?, published_at = ?, expires_at = ?,
           price_ref_low = ?, price_ref_high = ?, price_ref_mid = ?, price_deviation = ?, price_check = ?,
           appeal_text = '', appeal_result = '', appeal_at = NULL, appeal_reviewed_at = NULL, appeal_reviewed_by = NULL
         WHERE id = ? AND seller_id = ?
@@ -368,7 +368,7 @@ function registerRoutes(router) {
     const body = await readJson(req);
     const message = v.text(body.message, { label: '申诉说明', required: true, min: 10, max: 500 });
     const now = nowISO();
-    db.run("UPDATE listings SET status = 'appealing', appeal_text = ?, appeal_at = ?, appeal_result = '', updated_at = ? WHERE id = ?", message, now, now, id);
+    db.run("UPDATE jsq_listings SET status = 'appealing', appeal_text = ?, appeal_at = ?, appeal_result = '', updated_at = ? WHERE id = ?", message, now, now, id);
     recordListingEvent(db, id, user.id, 'appeal_submitted', message);
     sendJson(res, 200, { ok: true, message: '申诉说明已提交，等待平台运营复核；复核期间货源不公开展示。' });
   });
@@ -379,14 +379,14 @@ function registerRoutes(router) {
     const { db, res } = ctx;
     const id = Number(ctx.params.id);
     expireListings(db);
-    const listing = db.get('SELECT * FROM listings WHERE id = ?', id);
+    const listing = db.get('SELECT * FROM jsq_listings WHERE id = ?', id);
     if (!listing || listing.status !== 'active' || listing.expires_at < nowISO()) throw new HttpError(404, '货源不存在或已下架');
-    const existing = db.get('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?', user.id, id);
+    const existing = db.get('SELECT 1 FROM jsq_favorites WHERE user_id = ? AND listing_id = ?', user.id, id);
     if (existing) {
-      db.run('DELETE FROM favorites WHERE user_id = ? AND listing_id = ?', user.id, id);
+      db.run('DELETE FROM jsq_favorites WHERE user_id = ? AND listing_id = ?', user.id, id);
       sendJson(res, 200, { ok: true, favorited: false, message: '已取消收藏' });
     } else {
-      db.run('INSERT INTO favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', user.id, id, nowISO());
+      db.run('INSERT INTO jsq_favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', user.id, id, nowISO());
       sendJson(res, 200, { ok: true, favorited: true, message: '已收藏' });
     }
   });
@@ -397,10 +397,10 @@ function registerRoutes(router) {
     const { db, res } = ctx;
     const id = Number(ctx.params.id);
     expireListings(db);
-    const listing = db.get('SELECT l.*, u.name AS seller_name, u.city AS seller_city FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?', id);
+    const listing = db.get('SELECT l.*, u.name AS seller_name, u.city AS seller_city FROM jsq_listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?', id);
     if (!listing || listing.status !== 'active' || listing.expires_at < nowISO()) throw new HttpError(404, '货源不存在或已下架');
     if (listing.seller_id === user.id) throw new HttpError(409, '这是你自己发布的货源');
-    db.run('INSERT INTO contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', id, user.id, nowISO());
+    db.run('INSERT INTO jsq_contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', id, user.id, nowISO());
     sendJson(res, 200, {
       ok: true, seller_id: listing.seller_id, seller_name: listing.seller_name, seller_city: listing.seller_city,
       contact_phone: listing.contact_phone, contact_wechat: listing.contact_wechat,
@@ -414,7 +414,7 @@ function registerRoutes(router) {
     const { db, req, res } = ctx;
     const id = Number(ctx.params.id);
     expireListings(db);
-    const listing = db.get('SELECT * FROM listings WHERE id = ?', id);
+    const listing = db.get('SELECT * FROM jsq_listings WHERE id = ?', id);
     if (!listing || listing.status !== 'active' || listing.expires_at < nowISO()) throw new HttpError(404, '货源不存在或已下架');
     if (listing.seller_id === user.id) throw new HttpError(409, '不能给自己的货源留言');
     const body = await readJson(req);
@@ -423,7 +423,7 @@ function registerRoutes(router) {
     const intent_quantity = kind === 'intent' ? v.number(body.intent_quantity, { label: '意向数量', min: 0.0001, max: 1e9, required: false }) : null;
     const intent_price = kind === 'intent' ? v.number(body.intent_price, { label: '意向价格', min: 0.0001, max: 1e7, required: false }) : null;
     const result = db.run(
-      'INSERT INTO inquiries (listing_id, buyer_id, seller_id, kind, message, intent_quantity, intent_price, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO jsq_inquiries (listing_id, buyer_id, seller_id, kind, message, intent_quantity, intent_price, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, user.id, listing.seller_id, kind, message, intent_quantity, intent_price, 'open', nowISO()
     );
     recordListingEvent(db, id, listing.seller_id, 'inquiry_received', kind === 'intent' ? '收到买家意向' : '收到买家留言');
@@ -436,7 +436,7 @@ function registerRoutes(router) {
     const { db, req, res } = ctx;
     const id = Number(ctx.params.id);
     expireListings(db);
-    const listing = db.get('SELECT * FROM listings WHERE id = ?', id);
+    const listing = db.get('SELECT * FROM jsq_listings WHERE id = ?', id);
     if (!listing || listing.status !== 'active' || listing.expires_at < nowISO()) throw new HttpError(404, '货源不存在或已下架');
     if (listing.seller_id === user.id) throw new HttpError(409, '不能举报自己的货源');
     const body = await readJson(req);
@@ -444,13 +444,13 @@ function registerRoutes(router) {
     const reason = v.text(body.reason, { label: '举报原因', max: 200, required: kind === 'report' });
     const detail = v.text(body.detail, { label: '补充说明', max: 500 });
     if (kind === 'report' && !reason) throw new HttpError(400, '请填写举报原因');
-    const existing = db.get("SELECT id FROM reports WHERE listing_id = ? AND reporter_id = ? AND kind = ? AND status = 'open'", id, user.id, kind);
+    const existing = db.get("SELECT id FROM jsq_reports WHERE listing_id = ? AND reporter_id = ? AND kind = ? AND status = 'open'", id, user.id, kind);
     if (existing) {
       sendJson(res, 200, { ok: true, already: true, message: kind === 'doubt' ? '你已标记过该货源信息存疑，等待运营核验' : '你已提交过举报，正在等待运营处理' });
       return;
     }
     db.run(
-      'INSERT INTO reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO jsq_reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       id, user.id, kind, reason, detail, 'open', nowISO()
     );
     recordListingEvent(db, id, listing.seller_id, kind === 'doubt' ? 'doubt_marked' : 'reported', kind === 'doubt' ? '被标记信息存疑' : `被举报：${reason}`);

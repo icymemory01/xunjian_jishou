@@ -25,13 +25,13 @@ function classifyPrice(rule, price) {
 }
 
 function getRuleByCategory(db, category) {
-  const rule = db.get('SELECT * FROM price_rules WHERE category = ?', String(category || '').trim());
+  const rule = db.get('SELECT * FROM jsq_price_rules WHERE category = ?', String(category || '').trim());
   if (!rule) throw new HttpError(400, '该品类暂未配置参考区间，请选择已有品类');
   return rule;
 }
 
 function listRules(db) {
-  return db.all('SELECT * FROM price_rules ORDER BY id ASC').map((r) => ({
+  return db.all('SELECT * FROM jsq_price_rules ORDER BY id ASC').map((r) => ({
     id: r.id,
     category: r.category,
     market_low: r.market_low,

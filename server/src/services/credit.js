@@ -25,8 +25,8 @@ function computeAllSellerCredits(db) {
   const cutoff7 = new Date(now - 7 * 86400000).toISOString();
   const cutoff30 = new Date(now - 30 * 86400000).toISOString();
 
-  const users = db.all('SELECT id, name, phone, email, city, is_operator, vip_expires_at, created_at FROM users WHERE is_operator = 0');
-  const creditEvents = db.all('SELECT seller_id, points FROM credit_events');
+  const users = db.all('SELECT id, name, phone, email, city, is_operator, vip_expires_at, created_at FROM users WHERE is_operator = 0 AND COALESCE(is_admin, 0) = 0 AND COALESCE(is_super_admin, 0) = 0');
+  const creditEvents = db.all('SELECT seller_id, points FROM jsq_credit_events');
   const violationMap = new Map();
   for (const e of creditEvents) {
     if (!violationMap.has(e.seller_id)) violationMap.set(e.seller_id, { count: 0, points: 0 });
@@ -36,15 +36,15 @@ function computeAllSellerCredits(db) {
   }
 
   const blockedMap = new Map();
-  for (const row of db.all("SELECT seller_id, COUNT(*) AS c FROM listing_events WHERE type = 'auto_blocked' GROUP BY seller_id")) {
+  for (const row of db.all("SELECT seller_id, COUNT(*) AS c FROM jsq_listing_events WHERE type = 'auto_blocked' GROUP BY seller_id")) {
     blockedMap.set(row.seller_id, Number(row.c));
   }
   const priceChangeMap = new Map();
-  for (const row of db.all("SELECT seller_id, COUNT(*) AS c FROM listing_events WHERE type = 'price_changed' AND created_at >= ? GROUP BY seller_id", cutoff30)) {
+  for (const row of db.all("SELECT seller_id, COUNT(*) AS c FROM jsq_listing_events WHERE type = 'price_changed' AND created_at >= ? GROUP BY seller_id", cutoff30)) {
     priceChangeMap.set(row.seller_id, Number(row.c));
   }
 
-  const inquiries = db.all('SELECT seller_id, replied_at, created_at FROM inquiries');
+  const inquiries = db.all('SELECT seller_id, replied_at, created_at FROM jsq_inquiries');
   const inquiryMap = new Map();
   for (const row of inquiries) {
     if (!inquiryMap.has(row.seller_id)) inquiryMap.set(row.seller_id, { open: 0, hours: [], replied: 0 });
@@ -58,8 +58,8 @@ function computeAllSellerCredits(db) {
     }
   }
 
-  const listings = db.all('SELECT id, seller_id, zone, category, spec, status, images, created_at FROM listings');
-  const fileHash = new Map(db.all('SELECT id, sha256 FROM files').map((f) => [f.id, f.sha256]));
+  const listings = db.all('SELECT id, seller_id, zone, category, spec, status, images, created_at FROM jsq_listings');
+  const fileHash = new Map(db.all('SELECT id, sha256 FROM jsq_files').map((f) => [f.id, f.sha256]));
   const bySeller = new Map();
   const live = [];
   for (const row of listings) {
@@ -179,7 +179,7 @@ function creditEventsFor(db, sellerId) {
   return db.all(`
     SELECT ce.id, ce.listing_id, ce.type, ce.points, ce.detail, ce.created_at, ce.created_by,
            l.category AS listing_category, l.spec AS listing_spec, l.zone AS listing_zone
-    FROM credit_events ce LEFT JOIN listings l ON l.id = ce.listing_id
+    FROM jsq_credit_events ce LEFT JOIN jsq_listings l ON l.id = ce.listing_id
     WHERE ce.seller_id = ? ORDER BY ce.created_at DESC, ce.id DESC
   `, sellerId).map((e) => ({
     ...e,

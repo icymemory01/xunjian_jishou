@@ -4,7 +4,7 @@ const config = require('../config');
 const { HttpError, sendJson, readJson } = require('../http');
 const {
   hashPassword, verifyPassword, validatePassword, isPhone, isEmail, normalizeEmail,
-  hashOtp, generateOtp, limiters
+  hashOtp, generateOtp, limiters, newId
 } = require('../security');
 const { decorateUser, getUserByIdentifier, nowISO, isOperatorIdentifier } = require('../context');
 const { syncOperator, createSession, clearSession, destroyUserSessions } = require('../session');
@@ -14,7 +14,7 @@ function guard(limiter, key, limit, windowMs, message) {
 }
 
 function latestOtp(db, phone, purpose) {
-  return db.get('SELECT * FROM otp_codes WHERE phone = ? AND purpose = ? ORDER BY id DESC LIMIT 1', phone, purpose);
+  return db.get('SELECT * FROM jsq_otp_codes WHERE phone = ? AND purpose = ? ORDER BY id DESC LIMIT 1', phone, purpose);
 }
 
 function verifyOtp(db, phone, purpose, code) {
@@ -25,10 +25,10 @@ function verifyOtp(db, phone, purpose, code) {
   if (Number(row.attempts) >= 5) throw new HttpError(429, '验证码尝试次数过多，请重新获取');
   const expected = hashOtp(phone, purpose, String(code || '').trim());
   if (expected !== row.code_hash) {
-    db.run('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?', row.id);
+    db.run('UPDATE jsq_otp_codes SET attempts = attempts + 1 WHERE id = ?', row.id);
     throw new HttpError(400, '验证码不正确');
   }
-  db.run('UPDATE otp_codes SET used = 1 WHERE id = ?', row.id);
+  db.run('UPDATE jsq_otp_codes SET used = 1 WHERE id = ?', row.id);
 }
 
 function registerRoutes(router) {
@@ -56,9 +56,9 @@ function registerRoutes(router) {
     if (config.otpMode !== 'demo') throw new HttpError(503, '当前环境未启用真实短信通道，请联系平台运营');
     const code = generateOtp();
     const now = Date.now();
-    db.run('UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0', phone, purpose);
+    db.run('UPDATE jsq_otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0', phone, purpose);
     db.run(
-      'INSERT INTO otp_codes (phone, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)',
+      'INSERT INTO jsq_otp_codes (phone, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)',
       phone, purpose, hashOtp(phone, purpose, code), now + 5 * 60 * 1000, now
     );
     sendJson(res, 200, {
@@ -84,18 +84,21 @@ function registerRoutes(router) {
     const pwdError = validatePassword(password);
     if (pwdError) throw new HttpError(400, pwdError);
     if (!/^\d{6}$/.test(code)) throw new HttpError(400, '请输入 6 位验证码');
-    if (db.get('SELECT id FROM users WHERE phone = ?', phone)) throw new HttpError(409, '该手机号已注册');
-    if (db.get('SELECT id FROM users WHERE email = ? COLLATE NOCASE', email)) throw new HttpError(409, '该邮箱已注册');
+    if (db.get('SELECT id FROM users WHERE phone = ? OR account = ?', phone, phone)) throw new HttpError(409, '该手机号已注册');
+    if (db.get('SELECT id FROM users WHERE email = ? COLLATE NOCASE OR account = ? COLLATE NOCASE', email, email)) throw new HttpError(409, '该邮箱已注册');
     verifyOtp(db, phone, 'register', code);
     const now = nowISO();
     const operator = isOperatorIdentifier(phone) || isOperatorIdentifier(email);
-    let userId;
+    const userId = newId('usr');
     try {
-      const r = db.run(`
-        INSERT INTO users (name, phone, email, city, password_hash, is_operator, project_type, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'relaxed', ?, ?)
-      `, name, phone, email, city, hashPassword(password), operator ? 1 : 0, now, now);
-      userId = r.lastInsertRowid;
+      // 与 xunjian.wwyl-room.cn 共用 users 表：补齐旧站必填字段，密码哈希格式一致。
+      db.run(`
+        INSERT INTO users (
+          id, role, company_name, city, contact, account, password_hash, created_at,
+          name, phone, email, enterprise_role, membership_status, updated_at,
+          is_admin, is_super_admin, is_operator, project_type
+        ) VALUES (?, 'individual', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'primary', 'active', ?, 0, 0, ?, 'relaxed')
+      `, userId, name, city, phone, phone, hashPassword(password), now, name, phone, email, now, operator ? 1 : 0);
     } catch (err) {
       if (/UNIQUE|constraint/i.test(String(err.message))) throw new HttpError(409, '手机号或邮箱已注册');
       throw err;

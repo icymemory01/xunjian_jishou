@@ -40,35 +40,35 @@ function registerRoutes(router) {
       indicators: { violations_count: 0, blocked_count: 0, response_hours: null, open_inquiries: 0, watchlist: false, watch_reasons: [], duplicate_images: 0, price_changes_30d: 0 },
       vip_active: false, active_listings: 0
     };
-    const rows = db.all('SELECT * FROM listings WHERE seller_id = ? ORDER BY updated_at DESC, created_at DESC', user.id);
+    const rows = db.all('SELECT * FROM jsq_listings WHERE seller_id = ? ORDER BY updated_at DESC, created_at DESC', user.id);
     const listings = rows.map((row) => sellerListingView(row, credit, user));
     const used = rows.filter((r) => ['active', 'blocked', 'appealing'].includes(r.status)).length;
     const isVip = vipActive(user);
     const limit = quotaFor(user);
-    const pendingVip = db.get("SELECT * FROM vip_requests WHERE seller_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", user.id) || null;
-    const latestVip = db.get('SELECT * FROM vip_requests WHERE seller_id = ? ORDER BY id DESC LIMIT 1', user.id) || null;
+    const pendingVip = db.get("SELECT * FROM jsq_vip_requests WHERE seller_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", user.id) || null;
+    const latestVip = db.get('SELECT * FROM jsq_vip_requests WHERE seller_id = ? ORDER BY id DESC LIMIT 1', user.id) || null;
 
     let vipStats = null;
     if (isVip) {
       const listingIds = rows.map((r) => r.id);
       const views = rows.reduce((sum, r) => sum + Number(r.views || 0), 0);
       const marks = listingIds.length ? listingIds.map(() => '?').join(',') : null;
-      const favorites = marks ? Number(db.get(`SELECT COUNT(*) AS c FROM favorites WHERE listing_id IN (${marks})`, ...listingIds).c) : 0;
-      const inquiries = Number(db.get('SELECT COUNT(*) AS c FROM inquiries WHERE seller_id = ?', user.id).c);
-      const contacts = marks ? Number(db.get(`SELECT COUNT(*) AS c FROM contact_events WHERE listing_id IN (${marks})`, ...listingIds).c) : 0;
+      const favorites = marks ? Number(db.get(`SELECT COUNT(*) AS c FROM jsq_favorites WHERE listing_id IN (${marks})`, ...listingIds).c) : 0;
+      const inquiries = Number(db.get('SELECT COUNT(*) AS c FROM jsq_inquiries WHERE seller_id = ?', user.id).c);
+      const contacts = marks ? Number(db.get(`SELECT COUNT(*) AS c FROM jsq_contact_events WHERE listing_id IN (${marks})`, ...listingIds).c) : 0;
       vipStats = { views, favorites, inquiries, contacts, active_listings: rows.filter((r) => r.status === 'active').length, total_listings: rows.length };
     }
 
     const inquiriesSeller = db.all(`
       SELECT i.*, l.category AS listing_category, l.spec AS listing_spec, l.zone AS listing_zone, l.status AS listing_status,
              u.name AS buyer_name, u.city AS buyer_city
-      FROM inquiries i JOIN listings l ON l.id = i.listing_id JOIN users u ON u.id = i.buyer_id
+      FROM jsq_inquiries i JOIN jsq_listings l ON l.id = i.listing_id JOIN users u ON u.id = i.buyer_id
       WHERE i.seller_id = ? ORDER BY i.created_at DESC LIMIT 100
     `, user.id);
     const inquiriesBuyer = db.all(`
       SELECT i.*, l.category AS listing_category, l.spec AS listing_spec, l.zone AS listing_zone, l.status AS listing_status,
              u.name AS seller_name, u.city AS seller_city
-      FROM inquiries i JOIN listings l ON l.id = i.listing_id JOIN users u ON u.id = i.seller_id
+      FROM jsq_inquiries i JOIN jsq_listings l ON l.id = i.listing_id JOIN users u ON u.id = i.seller_id
       WHERE i.buyer_id = ? ORDER BY i.created_at DESC LIMIT 100
     `, user.id);
 
@@ -96,13 +96,13 @@ function registerRoutes(router) {
     const user = requireUser(ctx);
     const { db, req, res } = ctx;
     const id = Number(ctx.params.id);
-    const inquiry = db.get('SELECT * FROM inquiries WHERE id = ?', id);
+    const inquiry = db.get('SELECT * FROM jsq_inquiries WHERE id = ?', id);
     if (!inquiry) throw new HttpError(404, '留言不存在');
     if (inquiry.seller_id !== user.id) throw new HttpError(403, '只能回复发给自己的留言');
     const body = await readJson(req);
     const reply = v.text(body.reply, { label: '回复内容', required: true, min: 2, max: 1000 });
     const now = nowISO();
-    db.run("UPDATE inquiries SET seller_reply = ?, status = 'replied', replied_at = COALESCE(replied_at, ?) WHERE id = ?", reply, now, id);
+    db.run("UPDATE jsq_inquiries SET seller_reply = ?, status = 'replied', replied_at = COALESCE(replied_at, ?) WHERE id = ?", reply, now, id);
     sendJson(res, 200, { ok: true, message: '回复已发送给买家' });
   });
 
@@ -112,10 +112,10 @@ function registerRoutes(router) {
     if (user.is_operator) throw new HttpError(403, '运营账号不能申请卖家 VIP 服务');
     const body = await readJson(req);
     const note = v.text(body.note, { label: '申请说明', max: 300 });
-    if (db.get("SELECT id FROM vip_requests WHERE seller_id = ? AND status = 'pending'", user.id)) {
+    if (db.get("SELECT id FROM jsq_vip_requests WHERE seller_id = ? AND status = 'pending'", user.id)) {
       throw new HttpError(409, '你已有待运营审核的 VIP 申请');
     }
-    db.run("INSERT INTO vip_requests (seller_id, note, status, created_at) VALUES (?, ?, 'pending', ?)", user.id, note, nowISO());
+    db.run("INSERT INTO jsq_vip_requests (seller_id, note, status, created_at) VALUES (?, ?, 'pending', ?)", user.id, note, nowISO());
     sendJson(res, 200, { ok: true, message: 'VIP 信息服务申请已提交，平台运营会在线下确认后开通；不涉及交易资金与佣金。' });
   });
 }

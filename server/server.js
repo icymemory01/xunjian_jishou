@@ -9,12 +9,14 @@ const {
 } = require('./src/http');
 const { getUserFromRequest } = require('./src/session');
 const { seedDemo } = require('./seed');
+const { ensureDefaultPriceRules } = require('./src/defaults');
 
 const db = openDb();
 if (config.seedDemo && Number(db.get('SELECT COUNT(*) AS c FROM users').c) === 0) {
   seedDemo(db);
   console.log('[xunjian] demo data seeded (fictional sample data)');
 }
+ensureDefaultPriceRules(db);
 
 const router = new Router();
 require('./src/routes/auth').registerRoutes(router);

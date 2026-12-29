@@ -53,8 +53,25 @@ function openDb() {
   sqlite.exec('PRAGMA busy_timeout = 5000;');
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   sqlite.exec(schema);
+  migrateUsers(sqlite);
   instance = createApi(sqlite);
   return instance;
+}
+
+/**
+ * 共享数据库模式：xunjian 旧库的 users 表是 TEXT id、字段较老；
+ * 新站启动时只补齐自己需要的三个列，不重建、不删除旧站用户数据。
+ */
+function migrateUsers(sqlite) {
+  const existing = new Set(sqlite.prepare('PRAGMA table_info(users)').all().map((col) => col.name));
+  const addColumn = (name, ddl) => {
+    if (!existing.has(name)) sqlite.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`);
+  };
+  addColumn('project_type', "TEXT NOT NULL DEFAULT 'relaxed'");
+  addColumn('vip_expires_at', 'TEXT');
+  addColumn('is_operator', 'INTEGER NOT NULL DEFAULT 0');
+  // 旧站的平台管理员/超级管理员在急售区对应“平台运营”角色。
+  sqlite.exec('UPDATE users SET is_operator = 1 WHERE is_operator = 0 AND (is_admin = 1 OR is_super_admin = 1)');
 }
 
 function closeDb() {

@@ -7,7 +7,7 @@
  */
 
 const crypto = require('node:crypto');
-const { hashPassword } = require('./src/security');
+const { hashPassword, newId } = require('./src/security');
 const { openDb } = require('./src/db');
 const { classifyPrice } = require('./src/services/pricing');
 
@@ -35,19 +35,26 @@ function seedDemo(db) {
     const phone = secure ? randomPhone() : data.phone;
     const email = secure ? `${key}.${crypto.randomBytes(4).toString('hex')}@demo.invalid` : data.email;
     phoneOf[key] = phone;
-    const r = db.run(`
-      INSERT INTO users (name, phone, email, city, password_hash, is_operator, project_type, vip_expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, data.name, phone, email, data.city, pwd, data.isOperator ? 1 : 0, data.projectType || 'relaxed', data.vipExpiresAt || null, iso(data.createdOffset || 0), iso(data.createdOffset || 0));
-    ids[key] = r.lastInsertRowid;
+    const id = newId('usr');
+    const createdAt = iso(data.createdOffset || 0);
+    // 与旧站 users 表兼容：补齐旧站必填字段，同时写入新站字段。
+    db.run(`
+      INSERT INTO users (
+        id, role, company_name, city, contact, account, password_hash, created_at,
+        name, phone, email, enterprise_role, membership_status, updated_at,
+        is_admin, is_super_admin, is_operator, project_type, vip_expires_at
+      ) VALUES (?, 'individual', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'primary', 'active', ?, 0, 0, ?, ?, ?)
+    `, id, data.name, data.city, phone, phone, pwd, createdAt, data.name, phone, email, createdAt,
+      data.isOperator ? 1 : 0, data.projectType || 'relaxed', data.vipExpiresAt || null);
+    ids[key] = id;
   };
 
   const addRule = (category, low, high, ratio, note = '演示用参考区间，运营可在运营台维护') => {
-    db.run('INSERT INTO price_rules (category, market_low, market_high, explainable_ratio, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)', category, low, high, ratio, note, iso(-10));
+    db.run('INSERT INTO jsq_price_rules (category, market_low, market_high, explainable_ratio, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)', category, low, high, ratio, note, iso(-10));
   };
 
   const insertListing = (data) => {
-    const rule = db.get('SELECT * FROM price_rules WHERE category = ?', data.category);
+    const rule = db.get('SELECT * FROM jsq_price_rules WHERE category = ?', data.category);
     const ev = classifyPrice(rule, data.price);
     const status = data.status || (ev.check === 'abnormal' ? 'blocked' : 'active');
     const blockedReason = data.blocked_reason || (ev.check === 'abnormal'
@@ -57,7 +64,7 @@ function seedDemo(db) {
     const published = iso(data.publishedOffset ?? data.createdOffset ?? -5);
     const expires = iso(data.expiresOffset ?? 30);
     const r = db.run(`
-      INSERT INTO listings (
+      INSERT INTO jsq_listings (
         seller_id, zone, status, category, spec, diameter, length, material_grade, quantity, unit, price, city, location,
         scene_tags, storage_duration, rust_level, rust_description, shape_description, mixed_specs,
         is_new, has_warranty, has_id_mark, can_inspect, can_small_trial,
@@ -77,14 +84,14 @@ function seedDemo(db) {
     data.appealAt ? iso(data.appealAt) : null, null,
     data.views || 0, created, iso(data.updatedOffset ?? data.createdOffset ?? -5), published, expires);
     ids[data.key] = r.lastInsertRowid;
-    db.run('INSERT INTO listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       r.lastInsertRowid, ids[data.seller], 'created', data.zone === 'urgent' ? '发布急售货源' : '发布常规货源', null, data.price, created);
     if (status === 'blocked' || status === 'appealing') {
-      db.run('INSERT INTO listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         r.lastInsertRowid, ids[data.seller], 'auto_blocked', blockedReason, null, data.price, created);
     }
     if (status === 'appealing') {
-      db.run('INSERT INTO listing_events (listing_id, seller_id, type, detail, created_at) VALUES (?, ?, ?, ?, ?)',
+      db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, created_at) VALUES (?, ?, ?, ?, ?)',
         r.lastInsertRowid, ids[data.seller], 'appeal_submitted', data.appealText || '', iso(data.appealAt ?? -1));
     }
     return r.lastInsertRowid;
@@ -210,36 +217,36 @@ function seedDemo(db) {
     // 事件：模拟频繁改价（观察名单）
     const priceHistory = [[2100, 1950, -18], [1950, 1870, -12], [1870, 1800, -6]];
     for (const [oldP, newP, off] of priceHistory) {
-      db.run('INSERT INTO listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         ids.l5, ids.seller4, 'price_changed', '卖家修改报价', oldP, newP, iso(off));
     }
 
     // 已核实违规示例（演示）
-    db.run("INSERT INTO credit_events (seller_id, listing_id, type, points, detail, created_at) VALUES (?, ?, 'violation', 12, ?, ?)",
+    db.run("INSERT INTO jsq_credit_events (seller_id, listing_id, type, points, detail, created_at) VALUES (?, ?, 'violation', 12, ?, ?)",
       ids.seller4, ids.l5, '演示记录：描述与沟通内容存在明显遗漏，运营核实后扣分。', iso(-5));
 
     // 举报与存疑
-    db.run("INSERT INTO reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, 'report', ?, ?, 'open', ?)",
+    db.run("INSERT INTO jsq_reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, 'report', ?, ?, 'open', ?)",
       ids.l3, ids.buyer2, '状态描述与现场沟通不一致', '卖家描述轻微浮锈，联系后称锈蚀明显较重（演示举报，待运营核验）。', iso(-1));
-    db.run("INSERT INTO reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, 'doubt', '', ?, 'open', ?)",
+    db.run("INSERT INTO jsq_reports (listing_id, reporter_id, kind, reason, detail, status, created_at) VALUES (?, ?, 'doubt', '', ?, 'open', ?)",
       ids.l1, ids.buyer1, '缺少现场图片，无法判断短料锈蚀范围（演示存疑标记）。', iso(-1));
 
     // 留言与意向
-    db.run("INSERT INTO inquiries (listing_id, buyer_id, seller_id, kind, message, seller_reply, status, created_at, replied_at) VALUES (?, ?, ?, 'message', ?, ?, 'replied', ?, ?)",
+    db.run("INSERT INTO jsq_inquiries (listing_id, buyer_id, seller_id, kind, message, seller_reply, status, created_at, replied_at) VALUES (?, ?, ?, 'message', ?, ?, 'replied', ?, ?)",
       ids.l3, ids.buyer2, ids.seller2, '拟用于临时围挡，想先看外层锈蚀情况，能否预约周六看货？', '可以，周六上午 9 点后到北仑仓库；锈蚀情况请现场自行确认。', iso(-6), iso(-5));
-    db.run("INSERT INTO inquiries (listing_id, buyer_id, seller_id, kind, message, intent_quantity, intent_price, status, created_at) VALUES (?, ?, ?, 'intent', ?, ?, ?, 'open', ?)",
+    db.run("INSERT INTO jsq_inquiries (listing_id, buyer_id, seller_id, kind, message, intent_quantity, intent_price, status, created_at) VALUES (?, ?, ?, 'intent', ?, ?, ?, 'open', ?)",
       ids.l4, ids.buyer3, ids.seller3, '需要约 10 吨短尺 H 型钢用于临时设施，能否按 3500 元/吨出？', 10, 3500, iso(-3));
-    db.run("INSERT INTO inquiries (listing_id, buyer_id, seller_id, kind, message, status, created_at) VALUES (?, ?, ?, 'message', ?, 'open', ?)",
+    db.run("INSERT INTO jsq_inquiries (listing_id, buyer_id, seller_id, kind, message, status, created_at) VALUES (?, ?, ?, 'message', ?, 'open', ?)",
       ids.l1, ids.buyer1, ids.seller1, '自建房用短料，想了解最短长度和是否可以小批量试提。', iso(-1));
 
     // 收藏、联系方式查看
-    db.run('INSERT INTO favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', ids.buyer1, ids.l1, iso(-1));
-    db.run('INSERT INTO favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', ids.buyer3, ids.l4, iso(-2));
-    db.run('INSERT INTO contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', ids.l3, ids.buyer2, iso(-6));
-    db.run('INSERT INTO contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', ids.l1, ids.buyer1, iso(-1));
+    db.run('INSERT INTO jsq_favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', ids.buyer1, ids.l1, iso(-1));
+    db.run('INSERT INTO jsq_favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)', ids.buyer3, ids.l4, iso(-2));
+    db.run('INSERT INTO jsq_contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', ids.l3, ids.buyer2, iso(-6));
+    db.run('INSERT INTO jsq_contact_events (listing_id, buyer_id, created_at) VALUES (?, ?, ?)', ids.l1, ids.buyer1, iso(-1));
 
     // VIP 申请（待运营处理）
-    db.run("INSERT INTO vip_requests (seller_id, note, status, created_at) VALUES (?, ?, 'pending', ?)",
+    db.run("INSERT INTO jsq_vip_requests (seller_id, note, status, created_at) VALUES (?, ?, 'pending', ?)",
       ids.seller2, '希望增加同时在售货源额度，并查看浏览、收藏与留言数据。', iso(-1));
   });
 

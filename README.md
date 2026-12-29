@@ -8,6 +8,7 @@
 - 配色：参考旧站 `xunjian.wwyl-room.cn` 的 ocean 色系（蓝灰底 + 白色卡片 + 橙色强调）
 - 技术栈：Node.js 24（零第三方运行时依赖）、`node:sqlite`、原生 HTTP 路由、原生 ES Modules SPA、哈希路由
 - 数据/上传：SQLite 单文件 + 本地图片目录；图片上传仅用于卖家自行展示
+- **共享数据库**：线上与 `xunjian.wwyl-room.cn` 共用 `/opt/xunjian/server/data/xunjian.db` 与 `users` 账号；新站业务表全部使用 `jsq_` 前缀，旧站业务表保持不变。详见下文“共享数据库模式”。
 
 ## 功能范围（与设计文档对应）
 
@@ -51,12 +52,15 @@ node server/server.js
 # 打开 http://127.0.0.1:8788
 ```
 
-也可以复制 `server/.env.example` 为 `server/.env` 后填写，再执行 `npm start`。已有数据库不会重复写入演示数据；如需重置：
+也可以复制 `server/.env.example` 为 `server/.env` 后填写，再执行 `npm start`。已有用户时不会重复写入演示数据。清空练习数据：
 
 ```powershell
-node server/scripts/reset-db.js --yes --seed      # 清空数据与上传并写入演示数据（本地/测试专用）
+node server/scripts/reset-db.js --yes             # 只清空 jsq_ 业务表与上传；保留 users 账号与旧站数据
 node server/tests/smoke.mjs                       # 接口冒烟测试（自动使用临时目录与随机端口）
+node server/tests/shared-db.mjs                   # 共享数据库回归：模拟旧站 users 表 + 旧表保留 + 共享账号
 ```
+
+`reset-db.js` 在共享数据库模式下不会删除数据库文件，也不会清空 `users` 或 `xunjian` 旧站表。若本地需要从头写入演示账号，请停服后手动删除本地 `server/data/xunjian.db*`，再在 `XUNJIAN_SEED_DEMO=1` 下启动。
 
 ### 本地演示账号
 仅 `XUNJIAN_SEED_SAFE=0` 时可用，全部为虚构数据：
@@ -87,9 +91,22 @@ node server/tests/smoke.mjs                       # 接口冒烟测试（自动�
 | `XUNJIAN_SEED_DEMO` | 首次启动是否写入演示数据（线上建议 `0`） |
 | `XUNJIAN_SEED_SAFE` | `1` 随机化演示账号；公开部署建议开启 |
 | `XUNJIAN_OTP_MODE` | 当前仅支持 `demo`：验证码直接返回页面展示；**上线正式使用前必须接入真实短信并替换该模式** |
-| `XUNJIAN_DATA_DIR` / `XUNJIAN_UPLOADS_DIR` | 可选，数据目录与上传目录（默认 `server/data`、`server/uploads`） |
+| `XUNJIAN_DATA_DIR` / `XUNJIAN_UPLOADS_DIR` | 数据目录与上传目录；线上共享模式 `XUNJIAN_DATA_DIR=/opt/xunjian/server/data`，上传目录仍为新站 `server/uploads` |
 
 线上 `/opt/xunjian-jishou/server/.env` 由服务器本地维护，不提交到 Git。
+
+## 共享数据库模式（与 xunjian.wwyl-room.cn）
+
+线上新站通过 `XUNJIAN_DATA_DIR=/opt/xunjian/server/data` 使用旧站 SQLite 文件：
+
+- **共享账号**：`users` 表共用。旧站账号（包括旧站 `is_admin=1` / `is_super_admin=1` 的账号）可直接用原密码登录新站，旧站管理员登录新站时自动视为平台运营；新站在线注册会写入旧站兼容字段（`id` 为 TEXT、`role=individual`、`company_name/contact/account/name/phone/email` 等），因此新站注册账号也可在旧站用同一手机号/密码登录。两站密码哈希格式一致（scrypt），修改密码会直接生效于同一 `users` 行。
+- **表隔离**：新站业务表均为 `jsq_` 前缀（`jsq_listings`、`jsq_price_rules`、`jsq_sessions`、`jsq_otp_codes` 等）；旧站 `projects` / `suppliers` / `quotes` / `enterprises` / `sessions` / `otp_codes` 等表保持独立。新站启动时只会给旧 `users` 表补三个列（`project_type`、`vip_expires_at`、`is_operator`），不会重建或清空旧表。
+- **登录态与 OTP**：两站会话表、验证码表各自独立，登录一个站不会自动登录另一个站；同一账号密码在两边通用。已有登录会话不会因另一站重置密码而自动失效（两边各自管理会话），高安全要求下需后续增加共享会话版本号或统一强制下线机制。
+- **权限边界**：旧站管理员 → 新站运营；新站运营标识注册的账号只在新站拥有运营权限，不会自动获得旧站管理员权限。
+- **数据清空约定**：急售区演示账号与演示货源已清空；`jsq_price_rules` 保留 12 条品类初始参考区间（平台规则配置，不是演示货源），运营可在运营台维护。`reset-db.js --yes` 只清空 `jsq_*` 业务表与上传目录，绝不清空旧站表或 `users`。
+- **运维要求**：`xunjian` 与 `xunjian-jishou` 两个服务都以 `xunjian` 用户运行并同时写同一个 SQLite 文件（WAL、`busy_timeout=5000`）。`xunjian-jishou.service` 的 `ReadWritePaths` 已包含 `/opt/xunjian/server/data`。备份请同时覆盖该数据目录；新站上传文件仍在 `/opt/xunjian-jishou/server/uploads`，也需一并备份。
+
+本地独立演示库也采用同一套兼容用户结构（TEXT id + 旧站字段），便于用同一套代码测试共享库模式。
 
 ## 目录结构
 
@@ -97,7 +114,9 @@ node server/tests/smoke.mjs                       # 接口冒烟测试（自动�
 server/
   server.js                  HTTP 服务入口、静态文件、SPA 回退
   seed.js                    急售区演示数据（价格规则 + 虚构卖家/货源/举报/申诉/VIP 等）
-  src/schema.sql             SQLite 表结构（users/sessions/price_rules/listings/listing_events/credit_events/reports/inquiries/favorites/contact_events/vip_requests/files）
+  src/schema.sql             SQLite 表结构（共享 users + jsq_ 前缀业务表/会话表/OTP 表）
+  src/defaults.js            12 条默认行情参考区间与初始化函数
+  scripts/reset-db.js        只清空急售区 jsq_ 业务数据与上传，保留共享账号与旧站表
   src/routes/                auth / account / listings / seller / operator / misc
   src/services/              pricing（行情与异常低价）、listing（发布/额度/排序/公开数据）、credit（信用自检）
   tests/smoke.mjs            接口冒烟测试（无第三方依赖）
@@ -129,20 +148,23 @@ deploy/
 # 上传到服务器解压到 /opt/xunjian-jishou
 
 # 服务器上：
-# 1) 备份旧数据与旧版（若升级自旧版本）
-cp -a /opt/xunjian-jishou /opt/xunjian-jishou.backup-$(date +%Y%m%d%H%M%S)
-# 2) 旧库与新 schema 不兼容：清空旧库与上传后再启动（保留旧版备份）
-/opt/node/bin/node server/scripts/reset-db.js --yes
-# 3) 新部署首次可写入安全演示数据（随机账号，不输出密码）：按需设置
-#    XUNJIAN_SEED_DEMO=1 XUNJIAN_SEED_SAFE=1
-# 4) 确认 /opt/xunjian-jishou/server/.env 中运营标识等配置
-systemctl restart xunjian-jishou
-systemctl status xunjian-jishou
+# 1) 升级前同时备份新站与旧站数据目录（两个服务共享 xunjian.db）
+systemctl stop xunjian-jishou xunjian
+mkdir -p /opt/xunjian-jishou/backups/pre-upgrade-$(date +%Y%m%d%H%M%S)
+# 按需备份 /opt/xunjian/server/data、/opt/xunjian-jishou/server/uploads 与旧版代码
+# 2) 安装新代码与 systemd 单元（ReadWritePaths 需包含 /opt/xunjian/server/data）
+# 3) .env 设置 XUNJIAN_DATA_DIR=/opt/xunjian/server/data，XUNJIAN_SEED_DEMO=0
+# 4) 启动旧站与新站；新站启动时自动创建 jsq_ 表并补齐默认行情参考区间
+systemctl daemon-reload
+systemctl start xunjian xunjian-jishou
+systemctl status xunjian xunjian-jishou
+curl -sS https://xunjian.wwyl-room.cn/api/health
 curl -sS https://xunjian-jishou.wwyl-room.cn/api/health
 ```
 
 - 线上使用 `/opt/node/bin/node`；Nginx 证书由 Certbot 自动续期（当前证书至 2027-03-29）。
-- 旧站 `https://xunjian.wwyl-room.cn`（`/opt/xunjian`）保持不变，新部署不影响旧站。
+- 不要对共享库执行“删除数据库文件”的操作；`deploy/xunjian-jishou.service` 已允许写入 `/opt/xunjian/server/data`。
+- 旧站 `https://xunjian.wwyl-room.cn`（`/opt/xunjian`）继续运行；账号与新站共享，旧站业务表与页面不变。
 
 ## 已知限制 / 上线前待办
 - 验证码为演示模式（页面直接显示），正式使用前需接入真实短信通道并移除演示返回。
@@ -151,4 +173,5 @@ curl -sS https://xunjian-jishou.wwyl-room.cn/api/health
 - 运营 `XUNJIAN_OPERATOR_IDENTIFIERS` 权限来自环境变量；请妥善保管服务器与 `.env`，运营账号注册后不要在控制台公开标识。
 - 免责声明、规则文本需经专业法律审核；页面中的示例数据、价格区间和信用均为虚构演示或规则测算，不构成法律意见、市场报价或信用担保。
 - 图片仅做扩展名 / 文件头 / 大小校验，未做内容安全审核或压缩；生产环境可考虑接入对象存储与内容审核。
-- 当前为单实例 SQLite，无并发横向扩展；高并发或需要审计合规时建议迁移到独立对象存储与正式数据库。
+- 当前两个站点共用一个 SQLite 文件（WAL），适合当前低并发场景；高并发或需要审计合规时建议迁移到独立对象存储与正式数据库。
+- 共享账号意味着新站注册会改变旧站 `users` 表；旧站管理员登录新站会自动获得新站运营权限。请仅在确认接受这两点后使用共享库模式；新站运营账号不会反向获得旧站管理员权限。

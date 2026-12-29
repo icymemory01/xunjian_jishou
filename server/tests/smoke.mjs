@@ -20,7 +20,7 @@ const initDb = new DatabaseSync(path.join(dataDir, 'xunjian.db'));
 initDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 initDb.exec(schema);
 const nowIso = new Date().toISOString();
-const insRule = initDb.prepare('INSERT INTO price_rules (category, market_low, market_high, explainable_ratio, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+const insRule = initDb.prepare('INSERT INTO jsq_price_rules (category, market_low, market_high, explainable_ratio, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
 insRule.run('螺纹钢', 3400, 4000, 0.65, '测试区间', nowIso);
 insRule.run('角钢', 3900, 4500, 0.65, '测试区间', nowIso);
 initDb.close();

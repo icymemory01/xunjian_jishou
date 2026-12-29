@@ -58,9 +58,9 @@ function registerRoutes(router) {
       zone: 'urgent', pageSize: 4, sort: 'comprehensive', riskAck: true, viewerProjectType: 'relaxed'
     });
     const counts = {
-      regular_active: Number(db.get("SELECT COUNT(*) AS c FROM listings WHERE status = 'active' AND zone = 'regular' AND expires_at >= ?", nowISO()).c),
-      urgent_active: Number(db.get("SELECT COUNT(*) AS c FROM listings WHERE status = 'active' AND zone = 'urgent' AND expires_at >= ?", nowISO()).c),
-      sellers: Number(db.get("SELECT COUNT(*) AS c FROM users WHERE is_operator = 0 AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id = users.id)").c)
+      regular_active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'regular' AND expires_at >= ?", nowISO()).c),
+      urgent_active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'urgent' AND expires_at >= ?", nowISO()).c),
+      sellers: Number(db.get("SELECT COUNT(*) AS c FROM users WHERE is_operator = 0 AND COALESCE(is_admin, 0) = 0 AND COALESCE(is_super_admin, 0) = 0 AND EXISTS (SELECT 1 FROM jsq_listings l WHERE l.seller_id = users.id)").c)
     };
     sendJson(res, 200, {
       user: user ? decorateUser(user) : null,
@@ -101,7 +101,7 @@ function registerRoutes(router) {
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const now = nowISO();
     const result = db.run(
-      'INSERT INTO files (owner_user_id, original_name, stored_name, mime, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO jsq_files (owner_user_id, original_name, stored_name, mime, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       user.id, baseName, storedName, mime, buffer.length, sha256, now
     );
     sendJson(res, 200, { ok: true, id: result.lastInsertRowid, name: baseName, url: `/uploads/${result.lastInsertRowid}`, size: buffer.length, message: '图片已上传；仅作为卖家自行展示，平台不对真实性作判断' });
@@ -109,13 +109,13 @@ function registerRoutes(router) {
 
   router.get('/uploads/:id', async (ctx) => {
     const { db, res, user } = ctx;
-    const file = db.get('SELECT * FROM files WHERE id = ?', Number(ctx.params.id));
+    const file = db.get('SELECT * FROM jsq_files WHERE id = ?', Number(ctx.params.id));
     if (!file) throw new HttpError(404, '文件不存在');
     const own = Boolean(user && (user.id === file.owner_user_id || isOperatorUser(user)));
     let used = false;
     if (!own) {
       const row = db.get(`
-        SELECT 1 FROM listings l, json_each(l.images) j
+        SELECT 1 FROM jsq_listings l, json_each(l.images) j
         WHERE l.status = 'active' AND l.expires_at >= ? AND j.value = ? LIMIT 1
       `, nowISO(), file.id);
       used = Boolean(row);
