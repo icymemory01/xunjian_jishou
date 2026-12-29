@@ -1,0 +1,24 @@
+[Unit]
+Description=Xunjian Jishou building materials matching and credit site
+Documentation=https://xunjian-jishou.wwyl-room.cn/
+After=network.target
+
+[Service]
+Type=simple
+User=xunjian
+Group=xunjian
+WorkingDirectory=/opt/xunjian-jishou
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8788
+ExecStart=/opt/node/bin/node /opt/xunjian-jishou/server/server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/xunjian-jishou/server/data /opt/xunjian-jishou/server/uploads
+
+[Install]
+WantedBy=multi-user.target

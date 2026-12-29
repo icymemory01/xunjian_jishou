@@ -1,0 +1,17 @@
+{
+  "name": "xunjian-jishou",
+  "version": "0.1.0",
+  "private": true,
+  "description": "寻建 · 建筑建材智能撮合与信用展示平台（独立架构版）",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "test": "node server/tests/smoke.mjs",
+    "seed": "node server/seed.js",
+    "reset-db": "node server/scripts/reset-db.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}
