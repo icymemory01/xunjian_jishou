@@ -59,6 +59,7 @@ const config = {
   seedDemo: process.env.XUNJIAN_SEED_DEMO === '1',
   seedSafe: process.env.XUNJIAN_SEED_SAFE === '1',
   publicOrigin: process.env.XUNJIAN_PUBLIC_ORIGIN || '',
+  ssoSecret: String(process.env.XUNJIAN_SSO_SECRET || '').trim(),
   operatorContact: process.env.XUNJIAN_OPERATOR_CONTACT || '',
   siteName: '寻建 · 建材积压物资撮合平台（急售区）',
   operatorIdentifiers

@@ -8,10 +8,12 @@ import { sellerView } from './views/seller.js';
 import { operatorView } from './views/operator.js';
 import { helpView } from './views/help.js';
 import { authView } from './views/auth.js';
+import { ssoView } from './views/sso.js';
 
 const routes = [
   { name: 'home', pattern: '/', view: homeView, auth: false, title: '寻建 · 建材积压物资撮合平台（急售区）' },
   { name: 'login', pattern: '/login', view: authView, auth: false, authPage: true, title: '登录' },
+  { name: 'sso', pattern: '/sso', view: ssoView, auth: false, title: '登录' },
   { name: 'offers', pattern: '/offers', view: listingsListView, auth: false, title: '货源大厅' },
   { name: 'urgent', pattern: '/urgent', view: listingsListView, auth: false, title: '急售区' },
   { name: 'listingDetail', pattern: '/listings/:id', view: listingDetailView, auth: false, title: '货源详情' },

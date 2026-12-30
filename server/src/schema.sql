@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS jsq_sessions (
   user_agent TEXT
 );
 
+CREATE TABLE IF NOT EXISTS jsq_sso_tokens (
+  jti TEXT PRIMARY KEY,
+  used_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS jsq_otp_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   phone TEXT NOT NULL,

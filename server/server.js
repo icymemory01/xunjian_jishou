@@ -20,6 +20,7 @@ ensureDefaultPriceRules(db);
 
 const router = new Router();
 require('./src/routes/auth').registerRoutes(router);
+require('./src/routes/sso').registerRoutes(router);
 require('./src/routes/account').registerRoutes(router);
 require('./src/routes/listings').registerRoutes(router);
 require('./src/routes/seller').registerRoutes(router);

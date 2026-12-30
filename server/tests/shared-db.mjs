@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
@@ -49,7 +50,8 @@ const server = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
   env: {
     ...process.env, HOST: '127.0.0.1', PORT: String(port), XUNJIAN_DATA_DIR: dataDir, XUNJIAN_UPLOADS_DIR: uploadsDir,
-    XUNJIAN_SEED_DEMO: '0', XUNJIAN_SEED_SAFE: '0', XUNJIAN_OTP_MODE: 'demo', XUNJIAN_OPERATOR_IDENTIFIERS: adminPhone
+    XUNJIAN_SEED_DEMO: '0', XUNJIAN_SEED_SAFE: '0', XUNJIAN_OTP_MODE: 'demo', XUNJIAN_OPERATOR_IDENTIFIERS: adminPhone,
+    XUNJIAN_SSO_SECRET: 'shared-db-sso-test-secret-0123456789abcdef'
   },
   stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
 });
@@ -92,6 +94,21 @@ try {
   assert.equal(login.data.user.isOperator, true, '旧站超管在新站自动成为运营');
   const cookie = login.setCookie.split(';')[0];
   assert.equal((await call('GET', '/api/operator/overview', undefined, cookie)).status, 200);
+
+  const ssoSecret = 'shared-db-sso-test-secret-0123456789abcdef';
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(JSON.stringify({
+    aud: 'xunjian-jishou', sub: 'usr-old-admin', phone: adminPhone, email: 'oldadmin@test.local',
+    name: '旧站超管', city: '杭州', jti: 'shared-db-sso-test-jti', iat: nowSeconds, exp: nowSeconds + 120
+  }), 'utf8').toString('base64url');
+  const token = payload + '.' + crypto.createHmac('sha256', ssoSecret).update(payload).digest('base64url');
+  const sso = await call('POST', '/api/auth/sso', { token });
+  assert.equal(sso.status, 200, JSON.stringify(sso));
+  assert.equal(sso.data.user.id, 'usr-old-admin', '联动登录使用共享的老站账号');
+  assert.equal(sso.data.user.phone, adminPhone);
+  assert.equal(sso.data.user.isOperator, true);
+  assert.ok(sso.setCookie.includes('xj_session='));
+  assert.equal((await call('POST', '/api/auth/sso', { token })).status, 409, '一次性令牌不可重放');
 
   const code = await call('POST', '/api/auth/request-code', { phone: '19800000002', purpose: 'register' });
   const reg = await call('POST', '/api/auth/register', {
