@@ -77,11 +77,6 @@ export async function homeView() {
 
     <section class="section section-alt">
       <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">分工明确</div>
-          <h2>急售归这里，<br>常规归 xunjian。</h2>
-          <p>本平台只承接急售、低价、状态不确定的钢材尾货、余料与旧库存；常规新货和质保资料齐全的货源在 xunjian.wwyl-room.cn。两个站分开，用户预期、价格逻辑和风险规则不混在一起。</p>
-        </div>
         <div class="entry-grid">
           <a class="entry-card entry-urgent" href="#/urgent">
             <div class="entry-top"><span class="entry-label">URGENT · 急售专区</span><span class="entry-icon">${icon('alert', 22)}</span></div>

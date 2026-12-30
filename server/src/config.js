@@ -60,6 +60,7 @@ const config = {
   seedSafe: process.env.XUNJIAN_SEED_SAFE === '1',
   publicOrigin: process.env.XUNJIAN_PUBLIC_ORIGIN || '',
   ssoSecret: String(process.env.XUNJIAN_SSO_SECRET || '').trim(),
+  xunjianOrigin: String(process.env.XUNJIAN_XUNJIAN_ORIGIN || 'https://xunjian.wwyl-room.cn').trim().replace(/\/+$/, ''),
   operatorContact: process.env.XUNJIAN_OPERATOR_CONTACT || '',
   siteName: '寻建 · 钢材急售专区',
   operatorIdentifiers

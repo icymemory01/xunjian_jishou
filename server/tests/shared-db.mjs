@@ -110,6 +110,16 @@ try {
   assert.ok(sso.setCookie.includes('xj_session='));
   assert.equal((await call('POST', '/api/auth/sso', { token })).status, 409, '一次性令牌不可重放');
 
+  // 反向联动：急售区 -> 主站。需要登录，并签发 aud=xunjian 的短时令牌。
+  assert.equal((await call('POST', '/api/auth/sso-xunjian')).status, 401);
+  const reverse = await call('POST', '/api/auth/sso-xunjian', undefined, cookie);
+  assert.equal(reverse.status, 200, JSON.stringify(reverse));
+  assert.ok(String(reverse.data.url).includes('/api/auth/sso-xunjian?token='));
+  const reverseToken = new URL(reverse.data.url).searchParams.get('token');
+  const reversePayload = JSON.parse(Buffer.from(reverseToken.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(reversePayload.aud, 'xunjian');
+  assert.equal(reversePayload.sub, 'usr-old-admin');
+
   const code = await call('POST', '/api/auth/request-code', { phone: '19800000002', purpose: 'register' });
   const reg = await call('POST', '/api/auth/register', {
     name: '共享库测试用户', city: '宁波', phone: '19800000002', email: 'shared-test@test.local', password: 'NewUser12345', code: code.data.demoCode

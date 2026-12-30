@@ -260,6 +260,30 @@ function initGlobalEvents() {
     const logoutBtn = e.target.closest('[data-logout]');
     if (logoutBtn) { e.preventDefault(); await handleLogout(); return; }
     if (e.target.closest('#mobile-menu a')) closeMobileMenu();
+
+    // 同平台双界面：已登录急售区时，前往主站 xunjian 用当前账号做一次性 SSO，
+    // 避免用户在主站重新登录；主站 -> 急售区则由主站“急售”按钮完成反向联动。
+    const anchor = e.target.closest('a[href]');
+    if (anchor && state.user && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      let target;
+      try { target = new URL(anchor.href, location.href); } catch (_) { target = null; }
+      if (target && target.origin === new URL(XUNJIAN_REGULAR_URL).origin) {
+        e.preventDefault();
+        const newTab = anchor.target === '_blank';
+        const preopened = newTab ? window.open('', '_blank') : null;
+        try {
+          const data = await apiFetch('/auth/sso-xunjian', { method: 'POST' });
+          if (!data || !data.url) throw new Error('主站登录联动失败');
+          if (preopened) preopened.location.href = data.url;
+          else window.location.href = data.url;
+        } catch (err) {
+          // 联动失败时仍回到主站，避免挡路；用户可在主站用同一账号登录。
+          if (preopened) preopened.location.href = XUNJIAN_REGULAR_URL;
+          else window.location.href = XUNJIAN_REGULAR_URL;
+        }
+        return;
+      }
+    }
   });
   window.addEventListener('hashchange', renderRoute);
   window.addEventListener('xj:refresh', renderRoute);

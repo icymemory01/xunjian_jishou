@@ -42,10 +42,10 @@ export async function authView({ query }) {
         <div>
           <div class="brand">
             <img src="assets/brand-icon.png" alt="" width="44" height="44">
-            <span class="brand-text">寻建<small>急售区</small></span>
+            <span class="brand-text">寻建<small>钢材急售专区</small></span>
           </div>
           <h1>只做信息撮合，<br>不做质检背书。</h1>
-          <p>面向钢材尾货、余料、旧库存的信息撮合与用途分级展示专区。平台不碰资金、不碰贸易、不替用户做质量判断。</p>
+          <p>寻建平台下的钢材急售专区，与 xunjian.wwyl-room.cn 账号通用；本专区只做急售、低价、状态不确定的钢材尾货、余料与旧库存。平台不碰资金、不碰贸易、不替用户做质量判断。</p>
           <ul>
             <li>货源发布低门槛，影响判断的信息讲清楚</li>
             <li>按用途风险分级，严格档项目不推荐急售货</li>
@@ -61,7 +61,7 @@ export async function authView({ query }) {
           <button type="button" class="auth-tab ${currentTab === 'register' ? 'active' : ''}" data-tab="register" role="tab">注册</button>
         </div>
         <div id="auth-panel"></div>
-        <p class="auth-page-hint">演示环境验证码会直接显示在页面上；注册账号后即可浏览、联系卖家、收藏、留言，并可在卖家中心发布货源。</p>
+        <p class="auth-page-hint">本站与 xunjian.wwyl-room.cn 是同一平台的两个界面，账号通用；如已在主站登录，从主站“急售”进入会自动同步。演示环境验证码会直接显示在页面上；注册后即可发布急售货源。</p>
       </section>
     </div>`;
 

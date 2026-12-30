@@ -6,7 +6,7 @@ const { HttpError, sendJson, readJson } = require('../http');
 const {
   hashPassword, randomToken, isPhone, isEmail, normalizeEmail, newId, limiters
 } = require('../security');
-const { decorateUser, getUserByIdentifier, isOperatorIdentifier, nowISO } = require('../context');
+const { decorateUser, getUserByIdentifier, isOperatorIdentifier, nowISO, requireUser } = require('../context');
 const { syncOperator, createSession } = require('../session');
 
 function verifySsoToken(token, secret) {
@@ -33,7 +33,39 @@ function verifySsoToken(token, secret) {
   return payload;
 }
 
+function signOutboundToken(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return body + '.' + signature;
+}
+
 function registerRoutes(router) {
+  // 急售区 -> 主站 xunjian：把当前登录账号一次性交还给主站，由主站建立自己的会话。
+  router.post('/api/auth/sso-xunjian', async (ctx) => {
+    const user = requireUser(ctx);
+    if (!config.ssoSecret || config.ssoSecret.length < 32) {
+      throw new HttpError(503, '主站登录联动尚未配置共享密钥');
+    }
+    if (!user.phone && !user.email) throw new HttpError(400, '当前账号缺少手机号或邮箱，无法联动登录');
+    const now = Math.floor(Date.now() / 1000);
+    const token = signOutboundToken({
+      aud: 'xunjian',
+      sub: user.id,
+      phone: user.phone || '',
+      email: user.email || '',
+      name: user.name || user.company_name || '',
+      city: user.city || '',
+      jti: crypto.randomBytes(16).toString('hex'),
+      iat: now,
+      exp: now + 120
+    }, config.ssoSecret);
+    sendJson(ctx.res, 200, {
+      ok: true,
+      url: `${config.xunjianOrigin}/api/auth/sso-xunjian?token=${encodeURIComponent(token)}`,
+      expiresInSeconds: 120
+    });
+  });
+
   router.post('/api/auth/sso', async (ctx) => {
     const { db, req, res, ip } = ctx;
     if (!limiters.authIp.consume(`sso:${ip}`, 30, 10 * 60 * 1000)) {
