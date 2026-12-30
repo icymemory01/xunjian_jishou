@@ -93,7 +93,7 @@ export async function operatorView({ query }) {
       <div class="review-head">
         <div>
           <div class="review-title">${esc(l.category)} <span class="muted" style="font-size:13px;font-weight:500">${esc(l.spec)}</span></div>
-          <div class="review-meta"><span>${esc(l.seller.name)} · ${esc(l.city || '')}</span><span>${l.zone === 'urgent' ? '急售区' : '常规货源'}</span><span>¥${esc(fmtNum(l.price))}/${esc(l.unit)}</span><span>浏览 ${esc(fmtNum(l.views, 0))}</span><span>${esc(fmtDate(l.published_at))} 发布</span></div>
+          <div class="review-meta"><span>${esc(l.seller.name)} · ${esc(l.city || '')}</span><span>急售区</span><span>¥${esc(fmtNum(l.price))}/${esc(l.unit)}</span><span>浏览 ${esc(fmtNum(l.views, 0))}</span><span>${esc(fmtDate(l.published_at))} 发布</span></div>
         </div>
         <div class="inline-actions">${creditBadge(l.seller.credit)}</div>
       </div>
@@ -170,7 +170,7 @@ export async function operatorView({ query }) {
         <div class="page-head-actions"><button class="btn btn-outline" type="button" id="op-refresh">${icon('history', 15)} 刷新</button></div>
       </div>
       <div class="stat-grid">
-        <div class="stat-card"><span>在售货源</span><strong>${esc(c.active)}</strong><small>急售 ${esc(c.active_urgent)} / 常规 ${esc(c.active_regular)}</small></div>
+        <div class="stat-card"><span>在售急售货源</span><strong>${esc(c.active)}</strong><small>本站只统计急售货源</small></div>
         <div class="stat-card"><span>被拦截 / 申诉中</span><strong>${esc(c.blocked)} / ${esc(c.appealing)}</strong><small>异常低价与复核队列</small></div>
         <div class="stat-card"><span>待处理举报 / 存疑</span><strong>${esc(c.reports)} / ${esc(c.doubts)}</strong><small>买家举报与一键存疑</small></div>
         <div class="stat-card"><span>卖家 / VIP 申请</span><strong>${esc(c.sellers)} / ${esc(c.vip_requests)}</strong><small>信用自检与会员服务</small></div>

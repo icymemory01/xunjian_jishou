@@ -17,7 +17,11 @@ const v = require('../validate');
 const bool = (value) => value === true || value === 1 || value === '1' || value === 'true' || value === 'on';
 
 function readListingBody(db, body, userId) {
-  const zone = v.oneOf(body.zone, ['regular', 'urgent'], { label: '发布分区' });
+  // 本站只做急售；常规新货货源请到 xunjian.wwyl-room.cn。
+  if (body.zone && body.zone !== 'urgent') {
+    throw new HttpError(400, '本平台只发布急售货源；常规货源请前往 xunjian.wwyl-room.cn');
+  }
+  const zone = 'urgent';
   const category = v.text(body.category, { label: '品类', required: true, max: 30 });
   const rule = getRuleByCategory(db, category);
   const spec = v.text(body.spec, { label: '规格', required: true, max: 80 });
@@ -33,17 +37,14 @@ function readListingBody(db, body, userId) {
   for (const tag of scene_tags) {
     if (!SCENE_TAGS.includes(tag)) throw new HttpError(400, `适用场景标签不合法：${tag}`);
   }
-  if (zone === 'urgent' && !scene_tags.length) throw new HttpError(400, '急售货源至少选择一个适用场景标签');
-  if (zone === 'regular') scene_tags = [];
+  if (!scene_tags.length) throw new HttpError(400, '急售货源至少选择一个适用场景标签');
 
   const storage_duration = v.text(body.storage_duration, { label: '存放时长', max: 20 });
   const rust_level = v.text(body.rust_level, { label: '锈蚀外观', max: 20 });
   if (storage_duration && !STORAGE_DURATIONS.includes(storage_duration)) throw new HttpError(400, '存放时长不合法');
   if (rust_level && !RUST_LEVELS.includes(rust_level)) throw new HttpError(400, '锈蚀外观选项不合法');
-  if (zone === 'urgent') {
-    if (!storage_duration) throw new HttpError(400, '急售货源请选择存放时长');
-    if (!rust_level) throw new HttpError(400, '急售货源请选择锈蚀外观');
-  }
+  if (!storage_duration) throw new HttpError(400, '急售货源请选择存放时长');
+  if (!rust_level) throw new HttpError(400, '急售货源请选择锈蚀外观');
   const rust_description = v.text(body.rust_description, { label: '锈蚀/外观事实描述', max: 500 });
   const shape_description = v.text(body.shape_description, { label: '形态/捆扎描述', max: 200 });
   const mixed_specs = bool(body.mixed_specs);
@@ -53,9 +54,6 @@ function readListingBody(db, body, userId) {
   const has_id_mark = bool(body.has_id_mark);
   const can_inspect = bool(body.can_inspect);
   const can_small_trial = bool(body.can_small_trial);
-  if (zone === 'regular' && (!is_new || !has_warranty)) {
-    throw new HttpError(400, '常规货源区承接新货与带质保资料的合规货源；不满足请发布到急售区');
-  }
 
   const description = v.text(body.description, { label: '补充说明', required: true, min: 10, max: 1000 });
   const price_reason = v.text(body.price_reason, { label: '低价原因', max: 300 });
@@ -112,7 +110,7 @@ function registerRoutes(router) {
   // 公开货源列表
   router.get('/api/listings', async (ctx) => {
     const { db, searchParams, res, user } = ctx;
-    const zone = searchParams.get('zone') === 'urgent' ? 'urgent' : 'regular';
+    const zone = 'urgent';
     const projectType = searchParams.get('project_type') || (user ? user.project_type : 'relaxed');
     const riskAck = searchParams.get('risk_ack') === '1';
     const page = Number(searchParams.get('page') || 1);
@@ -154,7 +152,7 @@ function registerRoutes(router) {
     if (!row) throw new HttpError(404, '货源不存在');
     const owner = Boolean(user && user.id === row.seller_id);
     const operator = isOperatorUser(user);
-    const publicVisible = row.status === 'active' && row.expires_at >= nowISO();
+    const publicVisible = row.zone === 'urgent' && row.status === 'active' && row.expires_at >= nowISO();
     if (!publicVisible && !owner && !operator) throw new HttpError(404, '货源不存在或已下架');
     const credits = computeAllSellerCredits(db);
     const credit = credits.get(row.seller_id) || null;
@@ -248,7 +246,7 @@ function registerRoutes(router) {
       data.evaluation.low, data.evaluation.high, data.evaluation.mid, data.evaluation.deviation, data.evaluation.check,
       data.blocked_reason, now, now, now, expires);
       id = r.lastInsertRowid;
-      recordListingEvent(db, id, user.id, 'created', data.zone === 'urgent' ? '发布急售货源' : '发布常规货源', null, data.price);
+      recordListingEvent(db, id, user.id, 'created', '发布急售货源', null, data.price);
       if (data.status === 'blocked') recordListingEvent(db, id, user.id, 'auto_blocked', data.blocked_reason, null, data.price);
     });
     const message = data.status === 'blocked'

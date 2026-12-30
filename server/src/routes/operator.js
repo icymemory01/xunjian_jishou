@@ -91,7 +91,6 @@ function registerRoutes(router) {
     const counts = {
       active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND expires_at >= ?", now).c),
       active_urgent: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'urgent' AND expires_at >= ?", now).c),
-      active_regular: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'regular' AND expires_at >= ?", now).c),
       blocked: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'blocked'").c),
       appealing: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'appealing'").c),
       reports: Number(db.get("SELECT COUNT(*) AS c FROM jsq_reports WHERE status = 'open' AND kind = 'report'").c),

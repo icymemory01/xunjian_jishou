@@ -1,7 +1,7 @@
 import { esc, fmtNum, fmtDate, badge, icon } from '../ui.js';
 
-export function zoneBadge(zone) {
-  return zone === 'urgent' ? badge('急售区', 'badge-accent') : badge('常规货源', 'badge-green');
+export function zoneBadge() {
+  return badge('急售区', 'badge-accent');
 }
 
 export function creditGradeBadge(credit, large = false) {
@@ -46,7 +46,7 @@ export function listingCard(item) {
         </div>
         <div class="listing-location">${icon('pin', 13)} ${esc(item.city || '城市未填')}${item.location ? ` · ${esc(item.location)}` : ''}</div>
         <div class="listing-tags">
-          ${item.zone === 'urgent' ? `${item.storage_duration ? `<span class="tag">存放 ${esc(item.storage_duration)}</span>` : ''}${item.rust_level ? `<span class="tag">${esc(item.rust_level)}</span>` : ''}${(item.scene_tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}` : `<span class="tag">新货 · 有质保资料</span><span class="tag">常规合规渠道</span>`}
+          ${item.storage_duration ? `<span class="tag">存放 ${esc(item.storage_duration)}</span>` : ''}${item.rust_level ? `<span class="tag">${esc(item.rust_level)}</span>` : ''}${(item.scene_tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
           <span class="tag">${item.has_warranty ? '有质保资料' : '无质保资料'}</span>
           <span class="tag">${item.has_id_mark ? '有编号标识' : '无编号标识'}</span>
           ${item.can_inspect ? '<span class="tag">可现场看货</span>' : ''}
@@ -58,7 +58,7 @@ export function listingCard(item) {
           </div>
           <div class="listing-seller-credit">${creditGradeBadge(item.seller.credit)}</div>
         </div>
-        ${item.price_reason && item.zone === 'urgent' && low ? `<div class="listing-reason">${icon('alert', 13)} 卖家低价说明：${esc(String(item.price_reason).slice(0, 60))}${String(item.price_reason).length > 60 ? '…' : ''}</div>` : ''}
+        ${item.price_reason && low ? `<div class="listing-reason">${icon('alert', 13)} 卖家低价说明：${esc(String(item.price_reason).slice(0, 60))}${String(item.price_reason).length > 60 ? '…' : ''}</div>` : ''}
       </div>
       <div class="listing-foot">
         <span class="small muted">${esc(fmtDate(item.published_at))} 发布</span>

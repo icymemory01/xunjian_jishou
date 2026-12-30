@@ -15,7 +15,7 @@ export async function helpView() {
           <h1 class="page-title">帮助与规则</h1>
           <p class="page-sub">平台是什么、不是什么；急售区规则与风险提示；发布规范与禁止行为；争议处理流程与联系方式。规则公开化、处置留痕、拦截可申诉。</p>
         </div>
-        <div class="page-head-actions"><a class="btn btn-primary" href="#/seller/publish">发布货源</a></div>
+        <div class="page-head-actions"><a class="btn btn-outline" href="https://xunjian.wwyl-room.cn/" target="_blank" rel="noopener">常规货源（xunjian）↗</a><a class="btn btn-primary" href="#/seller/publish">发布急售货源</a></div>
       </div>
 
       <div class="help-nav">
@@ -24,14 +24,14 @@ export async function helpView() {
 
       <div class="help-section card" id="help-what">
         <h2>平台是什么、不是什么</h2>
-        <p class="help-lead"><strong>一句话定位：</strong>面向钢材尾货、余料、旧库存的“信息撮合 + 风险分级展示”平台，其中急售区专门承接急售、低价、状态不确定的货源。</p>
+        <p class="help-lead"><strong>一句话定位：</strong>寻建体系下的钢材急售专区，专门承接钢材尾货、余料、旧库存等急售、低价、状态不确定货源的“信息撮合 + 风险分级展示”。常规新货与质保资料齐全的货源请前往 xunjian.wwyl-room.cn。</p>
         <div class="help-two-col">
           <div>
             <h3>平台做什么</h3>
             <ul>
               <li>提供货源信息的发布、展示、检索、筛选与排序。</li>
               <li>提供买卖双方的联系通道（联系方式、留言、意向表达、收藏、举报 / 信息存疑标记）。</li>
-              <li>提供货源分区与用途分级标识，让用户清楚知道“这批货在什么场景合适”。</li>
+              <li>提供用途分级标识，让用户清楚知道“这批急售货在什么场景合适”。</li>
               <li>提供基于行情的异常低价识别与自动拦截，拦截后可补充说明并申诉。</li>
               <li>提供卖家信用自检与违规记录展示；提供 VIP 信息服务与数据统计。</li>
             </ul>
@@ -53,9 +53,9 @@ export async function helpView() {
       <div class="help-section card" id="help-urgent">
         <h2>急售区规则与风险提示</h2>
         <ul>
-          <li><strong>独立一级入口：</strong>急售区与货源大厅并列，不并入常规货源列表；进入急售区即告知“低价、状态不确定”。</li>
+          <li><strong>独立成站：</strong>本平台只做急售，不发布、不展示常规新货货源；常规新货和质保资料齐全的货源在 xunjian.wwyl-room.cn。进入急售区即告知“低价、状态不确定”。</li>
           <li><strong>平台未做实物质检：</strong>货源状态以实物为准；平台不背书锈蚀状态，不出具“可用 / 不可用”判断。详情页顶部固定风险提示，并列出适用 / 不适用场景。</li>
-          <li><strong>用途分级：</strong>宽松档包括自建房、小平屋（临时设施）、临时围挡、垫层、非受力或次要构件等；严格档包括桥梁、隧道、市政主干、公共建筑、大型重点工程等。严格档项目只展示符合常规要求的合规货源，急售区货源对严格档需求不展示、不推荐；严格档需求方主动搜索急售区需二次确认已知悉风险。</li>
+          <li><strong>用途分级：</strong>宽松档包括自建房、小平屋（临时设施）、临时围挡、垫层、非受力或次要构件等；严格档包括桥梁、隧道、市政主干、公共建筑、大型重点工程等。严格档项目不展示急售货源，请前往 xunjian.wwyl-room.cn 查看常规合规货源；严格档需求方主动查看急售区需二次确认已知悉风险。</li>
           <li><strong>卖家选择适用场景标签，而不是质量等级标签。</strong>不简单把货分为“好货 / 坏货”，由买家结合自身用途核对。</li>
           <li><strong>详情页必须讲清：</strong>基本参数、状态描述（存放时长、锈蚀外观、形态 / 捆扎、是否混规格）、资料情况（有无质保资料、有无编号标识、是否可现场看货、是否可小批试提）、交易意向（期望价格、是否可议、是否需自提、联系方式）。</li>
           <li><strong>禁止行为：</strong>不上传伪造的质保资料、编号照片或“官方截图”作为担保素材；图片和视频只作为卖家自行展示，平台不对其真实性作判断、也不作为信用加分项；不发布来源不明、无法说明来源的物资。</li>

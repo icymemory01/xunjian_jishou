@@ -10,26 +10,29 @@ import { helpView } from './views/help.js';
 import { authView } from './views/auth.js';
 import { ssoView } from './views/sso.js';
 
+const XUNJIAN_REGULAR_URL = 'https://xunjian.wwyl-room.cn/';
+
 const routes = [
-  { name: 'home', pattern: '/', view: homeView, auth: false, title: '寻建 · 建材积压物资撮合平台（急售区）' },
+  { name: 'home', pattern: '/', view: homeView, auth: false, title: '寻建 · 钢材急售专区' },
   { name: 'login', pattern: '/login', view: authView, auth: false, authPage: true, title: '登录' },
   { name: 'sso', pattern: '/sso', view: ssoView, auth: false, title: '登录' },
-  { name: 'offers', pattern: '/offers', view: listingsListView, auth: false, title: '货源大厅' },
+  // 旧“货源大厅”链接统一跳转到 xunjian 常规平台；本站不再承载常规货源。
+  { name: 'offersLegacy', pattern: '/offers', redirect: XUNJIAN_REGULAR_URL, auth: false, title: '常规货源' },
   { name: 'urgent', pattern: '/urgent', view: listingsListView, auth: false, title: '急售区' },
   { name: 'listingDetail', pattern: '/listings/:id', view: listingDetailView, auth: false, title: '货源详情' },
   { name: 'seller', pattern: '/seller', view: sellerView, auth: true, title: '卖家中心' },
-  { name: 'publish', pattern: '/seller/publish', view: publishView, auth: true, title: '发布货源' },
-  { name: 'publishEdit', pattern: '/seller/publish/:id', view: publishView, auth: true, title: '编辑货源' },
+  { name: 'publish', pattern: '/seller/publish', view: publishView, auth: true, title: '发布急售货源' },
+  { name: 'publishEdit', pattern: '/seller/publish/:id', view: publishView, auth: true, title: '编辑急售货源' },
   { name: 'operator', pattern: '/operator', view: operatorView, auth: true, operator: true, title: '平台运营台' },
   { name: 'help', pattern: '/help', view: helpView, auth: false, title: '帮助与规则' }
 ];
 
 const NAV = [
   { path: '/', label: '首页' },
-  { path: '/offers', label: '货源大厅' },
   { path: '/urgent', label: '急售区' },
   { path: '/seller', label: '卖家中心' },
-  { path: '/help', label: '帮助与规则' }
+  { path: '/help', label: '帮助与规则' },
+  { href: XUNJIAN_REGULAR_URL, label: '常规货源 ↗', external: true }
 ];
 
 function parseCurrent() {
@@ -76,7 +79,9 @@ function logoutIcon() {
 function renderChrome(current) {
   const links = NAV.slice();
   if (state.user && state.user.isOperator) links.push({ path: '/operator', label: '运营台' });
-  const linkHtml = links.map((link) => `<a href="#${link.path}" class="${linkActive(link.path, current) ? 'active' : ''}">${esc(link.label)}</a>`).join('');
+  const linkHtml = links.map((link) => link.external
+    ? `<a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)}</a>`
+    : `<a href="#${link.path}" class="${linkActive(link.path, current) ? 'active' : ''}">${esc(link.label)}</a>`).join('');
   $('#nav-links').innerHTML = linkHtml;
 
   if (state.user) {
@@ -103,7 +108,7 @@ function renderChrome(current) {
           <div class="small muted">${esc(userRoleText(state.user))} · ${esc(state.user.city || '未填写城市')}</div>
         </div>
       </div>
-      <div class="mobile-menu-group">${linkHtml}<a href="#/seller" class="${linkActive('/seller', current) ? 'active' : ''}">卖家中心</a></div>
+      <div class="mobile-menu-group">${linkHtml}</div>
       <div class="mobile-menu-group"><button type="button" data-logout>退出登录</button></div>`;
   } else {
     mobile = `
@@ -180,13 +185,17 @@ async function renderRoute() {
   if (!matched) {
     if (cleanupFn) { cleanupFn(); cleanupFn = null; }
     document.title = '页面不存在 · 寻建急售区';
-    app.innerHTML = `<div class="page-error"><div class="empty-icon">?</div><h2>页面不存在</h2><p>这个地址没有对应的页面，可能已移动。</p><a class="btn btn-primary" href="#/">回到首页</a></div>`;
+    app.innerHTML = `<div class="page-error"><div class="empty-icon">?</div><h2>页面不存在</h2><p>这个地址没有对应的页面，可能已移动。</p><a class="btn btn-primary" href="#/">回到急售首页</a></div>`;
     lastRaw = raw;
     window.scrollTo(0, 0);
     return;
   }
 
   const { route, params } = matched;
+  if (route.redirect) {
+    window.location.replace(route.redirect);
+    return;
+  }
   if (route.auth && !state.user) {
     const next = encodeURIComponent(raw);
     toast('请先登录后继续', 'info');

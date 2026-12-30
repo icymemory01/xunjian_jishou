@@ -163,7 +163,8 @@ function comprehensiveScore(item, credit, listing) {
  * @param {object} opts
  */
 function listPublicListings(db, opts = {}) {
-  const zone = opts.zone === 'urgent' ? 'urgent' : 'regular';
+  // 本平台只展示急售货源；常规货源在 xunjian.wwyl-room.cn。
+  const zone = 'urgent';
   const page = Math.max(1, Number(opts.page) || 1);
   const pageSize = Math.min(36, Math.max(1, Number(opts.pageSize) || 12));
   const viewerProjectType = opts.viewerProjectType === 'strict' ? 'strict' : 'relaxed';

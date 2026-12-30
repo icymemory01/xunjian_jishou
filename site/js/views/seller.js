@@ -30,7 +30,7 @@ function listingManageCard(l) {
         <div>
           <div class="review-title">${esc(l.category)} <span class="muted" style="font-size:13px;font-weight:500">${esc(l.spec)}</span></div>
           <div class="review-meta">
-            <span>${l.zone === 'urgent' ? '急售区' : '常规货源'}</span>
+            <span>急售区</span>
             <span>¥${esc(fmtNum(l.price))}/${esc(l.unit)}</span>
             <span>${esc(fmtNum(l.quantity))} ${esc(l.unit)}</span>
             <span>${esc(l.city || '城市未填')}</span>
@@ -257,7 +257,7 @@ export async function sellerView({ query }) {
             <select id="project-type-select"><option value="relaxed" ${user.projectType === 'relaxed' ? 'selected' : ''}>宽松档（可看急售区）</option><option value="strict" ${user.projectType === 'strict' ? 'selected' : ''}>严格档（隐藏急售区）</option></select>
             <button type="button" class="btn btn-outline btn-sm" id="save-project-type">保存</button>
           </div>
-          <span class="field-hint">严格档项目只展示常规合规货源；主动查看急售区需二次确认。</span>
+          <span class="field-hint">严格档项目不展示急售货源，请前往 xunjian 查看常规货源；主动查看急售区需二次确认。</span>
         </div>
       </div>
 

@@ -85,7 +85,7 @@ function seedDemo(db) {
     data.views || 0, created, iso(data.updatedOffset ?? data.createdOffset ?? -5), published, expires);
     ids[data.key] = r.lastInsertRowid;
     db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      r.lastInsertRowid, ids[data.seller], 'created', data.zone === 'urgent' ? '发布急售货源' : '发布常规货源', null, data.price, created);
+      r.lastInsertRowid, ids[data.seller], 'created', '发布急售货源', null, data.price, created);
     if (status === 'blocked' || status === 'appealing') {
       db.run('INSERT INTO jsq_listing_events (listing_id, seller_id, type, detail, old_price, new_price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         r.lastInsertRowid, ids[data.seller], 'auto_blocked', blockedReason, null, data.price, created);
@@ -179,29 +179,6 @@ function seedDemo(db) {
       priceReason: '旧库存钢管，按废料附近价格处理，可用于临时围挡等非受力用途。', negotiable: true, pickup: true,
       description: '镇海仓库旧焊管约 12 吨，外壁局部锈蚀、部分端口变形。卖家已提交申诉说明：来源为长期合作工地退场料，附有当时收货记录，可按价处理。平台未做质检。', createdOffset: -5, updatedOffset: -1, publishedOffset: -5, expiresOffset: 30, status: 'appealing',
       appealText: '该批焊管为合作工地退场料，有入库记录与过磅单；长期存放导致外壁锈蚀，用于临时围挡前会先筛选端口。请运营复核。', appealAt: -1
-    });
-
-    // 常规货源大厅
-    insertListing({
-      key: 'l7', seller: 'seller1', zone: 'regular', status: 'active', category: '螺纹钢', spec: 'HRB400 Φ16-Φ25 定尺 12m',
-      diameter: 'Φ16-Φ25', length: '12m 定尺', material_grade: 'HRB400', quantity: 60, price: 3850, city: '杭州',
-      location: '杭州临平仓库', sceneTags: [], storage: '3个月内', rust: '无明显锈', rustText: '新货，表面状态良好。', shape: '定尺直条，带捆',
-      isNew: true, hasWarranty: true, hasIdMark: true, canInspect: true, canSmallTrial: false,
-      negotiable: false, pickup: false, description: '新货定尺螺纹钢，带质保资料与编号标识。以上信息由卖家自行填写，平台不对质保资料真实性作担保。', createdOffset: -4, publishedOffset: -4, expiresOffset: 86
-    });
-    insertListing({
-      key: 'l8', seller: 'seller3', zone: 'regular', status: 'active', category: 'H型钢', spec: 'Q355B H型钢 200×200 定尺',
-      diameter: '', length: '12m', material_grade: 'Q355B', quantity: 30, price: 4680, city: '苏州',
-      location: '苏州吴江仓库', sceneTags: [], storage: '3个月内', rust: '无明显锈', rustText: '新货，表面完好。', shape: '定尺直条，带捆',
-      isNew: true, hasWarranty: true, hasIdMark: true, canInspect: true, canSmallTrial: false,
-      negotiable: true, pickup: false, description: '新货 H 型钢，附质保资料与编号标识，适合常规及严格档项目自行核对资料后使用。以上由卖家自行填写，平台不担保资料真实性。', createdOffset: -14, publishedOffset: -14, expiresOffset: 16
-    });
-    insertListing({
-      key: 'l9', seller: 'seller2', zone: 'regular', status: 'active', category: '热轧卷板', spec: 'Q235B 3.0mm 新卷',
-      diameter: '', length: '卷板', material_grade: 'Q235B', quantity: 50, price: 3800, city: '宁波',
-      location: '宁波北仑仓库', sceneTags: [], storage: '3个月内', rust: '无明显锈', rustText: '新货卷板。', shape: '卷板，带捆',
-      isNew: true, hasWarranty: true, hasIdMark: true, canInspect: true, canSmallTrial: false,
-      negotiable: false, pickup: false, description: '新卷热轧卷板，可提供卖家所持质保资料；资料真实性由买家自行核对，平台不作担保。', createdOffset: -11, publishedOffset: -11, expiresOffset: 19
     });
 
     // 已下架示例

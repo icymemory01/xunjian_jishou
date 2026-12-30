@@ -16,17 +16,9 @@ const DICTS = {
   storage_durations: STORAGE_DURATIONS,
   rust_levels: RUST_LEVELS,
   zones: [
-    { value: 'regular', label: '常规货源', desc: '新货、带质保资料的合规货源' },
-    { value: 'urgent', label: '急售区', desc: '尾货、余料、旧库存等状态不确定的低价货源' }
+    { value: 'urgent', label: '急售专区', desc: '尾货、余料、旧库存等状态不确定的低价货源' }
   ],
   urgent_sort: [
-    { value: 'comprehensive', label: '综合' },
-    { value: 'latest', label: '最新' },
-    { value: 'price_asc', label: '价格从低到高' },
-    { value: 'price_desc', label: '价格从高到低' },
-    { value: 'city', label: '同城优先' }
-  ],
-  regular_sort: [
     { value: 'comprehensive', label: '综合' },
     { value: 'latest', label: '最新' },
     { value: 'price_asc', label: '价格从低到高' },
@@ -58,7 +50,6 @@ function registerRoutes(router) {
       zone: 'urgent', pageSize: 4, sort: 'comprehensive', riskAck: true, viewerProjectType: 'relaxed'
     });
     const counts = {
-      regular_active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'regular' AND expires_at >= ?", nowISO()).c),
       urgent_active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'urgent' AND expires_at >= ?", nowISO()).c),
       sellers: Number(db.get("SELECT COUNT(*) AS c FROM users WHERE is_operator = 0 AND COALESCE(is_admin, 0) = 0 AND COALESCE(is_super_admin, 0) = 0 AND EXISTS (SELECT 1 FROM jsq_listings l WHERE l.seller_id = users.id)").c)
     };

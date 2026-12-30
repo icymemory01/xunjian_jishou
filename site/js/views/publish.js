@@ -10,7 +10,7 @@ function errorPage(message) {
   const el = document.createElement('div');
   el.className = 'page';
   el.innerHTML = `<div class="container page-narrow"><div class="page-error"><div class="empty-icon">!</div><h2>暂时不能发布 / 编辑货源</h2><p>${esc(message)}</p><a class="btn btn-primary" href="#/seller">返回卖家中心</a></div></div>`;
-  return { el, title: '发布货源 · 寻建' };
+  return { el, title: '发布急售货源 · 寻建' };
 }
 
 function classifyClient(rule, price) {
@@ -44,7 +44,7 @@ export async function publishView({ params, query }) {
   const categories = rules.map((r) => r.category);
 
   const formState = {
-    zone: src ? src.zone : (query.get('zone') === 'urgent' ? 'urgent' : 'regular'),
+    zone: 'urgent',
     category: src ? src.category : '',
     spec: src ? src.spec : '',
     diameter: src ? src.diameter : '',
@@ -76,23 +76,19 @@ export async function publishView({ params, query }) {
     confirm_noinspect: false,
     confirm_noforge: false
   };
-  if (formState.zone === 'regular') {
-    formState.is_new = true;
-    formState.has_warranty = true;
-  }
   let step = 1;
 
   const el = document.createElement('div');
   el.className = 'page';
   el.innerHTML = `
     <div class="container page-narrow">
-      <div class="breadcrumb"><a href="#/seller">卖家中心</a><span>/</span><span>${isEdit ? '编辑货源' : '发布货源'}</span></div>
+      <div class="breadcrumb"><a href="#/seller">卖家中心</a><span>/</span><span>${isEdit ? '编辑急售货源' : '发布急售货源'}</span></div>
       <div class="page-head">
         <div>
-          <h1 class="page-title">${isEdit ? '编辑货源' : '发布货源'}</h1>
-          <p class="page-sub">分四步填写：基本信息、状态描述、资料情况、交易意向。每步只问一组问题；不要求提交质检资料，但影响判断的信息要讲清楚。提交前必须确认“平台不质检”。</p>
+          <h1 class="page-title">${isEdit ? '编辑急售货源' : '发布急售货源'}</h1>
+          <p class="page-sub">本站只发布急售、低价、状态不确定的钢材尾货 / 余料 / 旧库存；常规新货请前往 xunjian.wwyl-room.cn。分四步填写：基本信息、状态描述、资料情况、交易意向。提交前必须确认“平台不质检”。</p>
         </div>
-        <div class="page-head-actions"><a class="btn btn-outline" href="#/seller">返回卖家中心</a></div>
+        <div class="page-head-actions"><a class="btn btn-outline" href="https://xunjian.wwyl-room.cn/" target="_blank" rel="noopener">常规货源（xunjian）↗</a><a class="btn btn-outline" href="#/seller">返回卖家中心</a></div>
       </div>
       ${isEdit && src.status !== 'active' ? `<div class="notice notice-warn" style="margin-bottom:14px">当前货源状态为「${src.status === 'offline' ? '已下架' : '已过期'}」。保存后会按当前行情规则检查并重新上架；如报价处于异常区间会被自动拦截。</div>` : ''}
       <div class="wizard-card card">
@@ -115,8 +111,6 @@ export async function publishView({ params, query }) {
   const collectStep = () => {
     const layer = panel;
     if (step === 1) {
-      const z = layer.querySelector('input[name="zone"]:checked');
-      if (z) formState.zone = z.value;
       formState.category = (layer.querySelector('#w-category')?.value || '').trim();
       formState.spec = (layer.querySelector('#w-spec')?.value || '').trim();
       formState.diameter = (layer.querySelector('#w-diameter')?.value || '').trim();
@@ -139,7 +133,6 @@ export async function publishView({ params, query }) {
       formState.has_id_mark = Boolean(layer.querySelector('#w-id-mark')?.checked);
       formState.can_inspect = Boolean(layer.querySelector('#w-inspect')?.checked);
       formState.can_small_trial = Boolean(layer.querySelector('#w-trial')?.checked);
-      if (formState.zone === 'regular') { formState.is_new = true; formState.has_warranty = true; }
     } else if (step === 4) {
       formState.price = (layer.querySelector('#w-price')?.value || '').trim();
       formState.price_reason = (layer.querySelector('#w-price-reason')?.value || '').trim();
@@ -159,15 +152,13 @@ export async function publishView({ params, query }) {
       if (!formState.spec) return '请填写规格';
       if (!Number.isFinite(Number(formState.quantity)) || Number(formState.quantity) <= 0) return '数量 / 重量必须大于 0';
       if (!formState.city) return '请填写存放城市';
-      if (formState.zone === 'urgent' && !formState.scene_tags.length) return '急售货源至少选择一个适用场景标签';
+      if (!formState.scene_tags.length) return '急售货源至少选择一个适用场景标签';
     } else if (step === 2) {
-      if (formState.zone === 'urgent') {
-        if (!formState.storage_duration) return '请选择存放时长';
-        if (!formState.rust_level) return '请选择锈蚀外观';
-      }
+      if (!formState.storage_duration) return '请选择存放时长';
+      if (!formState.rust_level) return '请选择锈蚀外观';
       if (formState.description.length < 10) return '补充说明至少 10 个字符，把影响判断的信息讲清楚';
     } else if (step === 3) {
-      if (formState.zone === 'regular' && (!formState.is_new || !formState.has_warranty)) return '常规货源需确认该货源为新货并带质保资料；不满足请发布到急售区';
+      // 资料情况按实际情况勾选即可，不作强制。
     } else if (step === 4) {
       const price = Number(formState.price);
       if (!Number.isFinite(price) || price <= 0) return '请填写正确的期望价格';
@@ -184,15 +175,11 @@ export async function publishView({ params, query }) {
     setProgress();
     const layer = panel;
     if (step === 1) {
-      const isRegular = formState.zone === 'regular';
       layer.innerHTML = `
         <div class="step-pane">
           <h2 class="wizard-title">第一步 · 基本信息</h2>
-          <p class="wizard-sub">决定能否被搜到。低价、状态不确定的尾货 / 余料请选择“急售区”；新货并带质保资料请选择“常规货源”。</p>
-          <div class="zone-choice">
-            <label class="zone-option ${formState.zone === 'regular' ? 'selected' : ''}"><input type="radio" name="zone" value="regular" ${formState.zone === 'regular' ? 'checked' : ''}><div><strong>常规货源</strong><span>新货、带完整质保资料的合规货源；适合常规与严格档项目</span></div></label>
-            <label class="zone-option ${formState.zone === 'urgent' ? 'selected' : ''}"><input type="radio" name="zone" value="urgent" ${formState.zone === 'urgent' ? 'checked' : ''}><div><strong>急售区</strong><span>尾货、余料、旧库存等低价、状态不确定货源；平台不质检</span></div></label>
-          </div>
+          <p class="wizard-sub">本平台只发布急售、低价、状态不确定的钢材尾货 / 余料 / 旧库存；常规新货请前往 xunjian.wwyl-room.cn。下面填写这批急售货的基本情况。</p>
+          <div class="notice notice-warn" style="margin-bottom:14px">急售专区不做常规货源：如果你要发布的是新货、定尺、带质保资料的常规货源，请不要在这里发布，请前往 xunjian。</div>
           <div class="form-grid">
             <div class="field"><label for="w-category">品类<span class="req">*</span></label><select id="w-category">${['<option value="">请选择</option>', ...categories.map((c) => `<option value="${esc(c)}" ${formState.category === c ? 'selected' : ''}>${esc(c)}</option>`)].join('')}</select></div>
             <div class="field"><label for="w-spec">规格<span class="req">*</span></label><input id="w-spec" type="text" maxlength="80" value="${esc(formState.spec)}" placeholder="例如：HRB400 Φ16-Φ25 余料"></div>
@@ -203,29 +190,20 @@ export async function publishView({ params, query }) {
             <div class="field"><label for="w-city">存放城市<span class="req">*</span></label><input id="w-city" type="text" maxlength="30" value="${esc(formState.city)}" placeholder="例如：杭州"></div>
             <div class="field"><label for="w-location">存放地点</label><input id="w-location" type="text" maxlength="100" value="${esc(formState.location)}" placeholder="区县、仓库或堆场（不公开精确门牌）"></div>
           </div>
-          <div class="field scene-field" id="w-scene-field" ${isRegular ? 'hidden' : ''}>
+          <div class="field scene-field" id="w-scene-field">
             <label>适用场景标签<span class="req">*</span>（宽松档用途）</label>
             <div class="scene-check-grid">${(dict.scene_tags || []).map((tag) => `<label class="chip-check"><input type="checkbox" name="scene" value="${esc(tag)}" ${formState.scene_tags.includes(tag) ? 'checked' : ''}><span>${esc(tag)}</span></label>`).join('')}</div>
             <span class="field-hint">不按“好货 / 坏货”分级，而是由你选择这货源会被用在哪些场景。严格档项目不展示急售货源。</span>
           </div>
         </div>`;
-      $$('input[name="zone"]', layer).forEach((radio) => radio.addEventListener('change', () => {
-        collectStep();
-        if (radio.value === 'urgent') {
-          formState.is_new = false;
-          formState.has_warranty = false;
-        }
-        renderStep();
-      }));
     } else if (step === 2) {
-      const isUrgent = formState.zone === 'urgent';
       layer.innerHTML = `
         <div class="step-pane">
           <h2 class="wizard-title">第二步 · 状态描述</h2>
-          <p class="wizard-sub">用文字把“看得见的状态”讲清楚，不要求你判断能不能用。客观事实陈述优先，避免“质量好”“几乎全新”等主观结论。${isUrgent ? '' : '常规货源请说明新货状态并补充必要信息。'}</p>
+          <p class="wizard-sub">用文字把“看得见的状态”讲清楚，不要求你判断能不能用。客观事实陈述优先，避免“质量好”“几乎全新”等主观结论。</p>
           <div class="form-grid">
-            <div class="field"><label for="w-storage">存放时长${isUrgent ? '<span class="req">*</span>' : ''}</label><select id="w-storage"><option value="">请选择</option>${(dict.storage_durations || []).map((s) => `<option value="${esc(s)}" ${formState.storage_duration === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
-            <div class="field"><label for="w-rust">锈蚀外观${isUrgent ? '<span class="req">*</span>' : ''}</label><select id="w-rust"><option value="">请选择</option>${(dict.rust_levels || []).map((s) => `<option value="${esc(s)}" ${formState.rust_level === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+            <div class="field"><label for="w-storage">存放时长<span class="req">*</span></label><select id="w-storage"><option value="">请选择</option>${(dict.storage_durations || []).map((s) => `<option value="${esc(s)}" ${formState.storage_duration === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+            <div class="field"><label for="w-rust">锈蚀外观<span class="req">*</span></label><select id="w-rust"><option value="">请选择</option>${(dict.rust_levels || []).map((s) => `<option value="${esc(s)}" ${formState.rust_level === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
             <div class="field full"><label for="w-rust-text">锈蚀 / 外观事实描述</label><textarea id="w-rust-text" rows="3" maxlength="500" placeholder="例如：表面有零星浮锈，直条为主，端头有少量弯折，未见明显截面损失。">${esc(formState.rust_description)}</textarea></div>
             <div class="field"><label for="w-shape">形态与捆扎</label><input id="w-shape" type="text" maxlength="200" value="${esc(formState.shape_description)}" placeholder="例如：直条为主，部分弯折，带捆；或卷板外层锈蚀"></div>
             <div class="field checkbox-field"><label class="check-row"><input type="checkbox" id="w-mixed" ${formState.mixed_specs ? 'checked' : ''}><span>混规格（多种长度 / 规格混放）</span></label></div>
@@ -233,15 +211,13 @@ export async function publishView({ params, query }) {
           </div>
         </div>`;
     } else if (step === 3) {
-      const isRegular = formState.zone === 'regular';
       layer.innerHTML = `
         <div class="step-pane">
           <h2 class="wizard-title">第三步 · 资料情况</h2>
           <p class="wizard-sub">把“有没有资料”作为客观事实呈现，由买家自行权衡。平台不对质保资料、编号标识、图片和视频的真实性作担保，也不把这些作为信用加分项。</p>
-          ${isRegular ? `<div class="notice notice-info" style="margin-bottom:14px">常规货源区承接新货并带质保资料的合规货源；以下两项已自动确认为“有”，请确保信息真实。</div>` : ''}
           <div class="doc-check-grid">
-            <label class="check-card"><input type="checkbox" id="w-is-new" ${formState.is_new || isRegular ? 'checked' : ''} ${isRegular ? 'disabled' : ''}><div><strong>卖家声明为新货</strong><span>${isRegular ? '常规货源必须为新货' : '如为旧库存 / 拆旧料，请不要勾选'}</span></div></label>
-            <label class="check-card"><input type="checkbox" id="w-warranty" ${formState.has_warranty || isRegular ? 'checked' : ''} ${isRegular ? 'disabled' : ''}><div><strong>有质保资料</strong><span>${isRegular ? '常规货源必须带质保资料' : '有无如实标注，平台不担保真实性'}</span></div></label>
+            <label class="check-card"><input type="checkbox" id="w-is-new" ${formState.is_new ? 'checked' : ''}><div><strong>卖家声明为新货</strong><span>如为旧库存 / 拆旧料，请不要勾选</span></div></label>
+            <label class="check-card"><input type="checkbox" id="w-warranty" ${formState.has_warranty ? 'checked' : ''}><div><strong>有质保资料</strong><span>有无如实标注，平台不担保真实性</span></div></label>
             <label class="check-card"><input type="checkbox" id="w-id-mark" ${formState.has_id_mark ? 'checked' : ''}><div><strong>有编号标识</strong><span>仅标注有无，不因编号 / 照片 / 视频加分</span></div></label>
             <label class="check-card"><input type="checkbox" id="w-inspect" ${formState.can_inspect ? 'checked' : ''}><div><strong>可现场看货</strong><span>支持预约现场看货 / 自行验货</span></div></label>
             <label class="check-card"><input type="checkbox" id="w-trial" ${formState.can_small_trial ? 'checked' : ''}><div><strong>可小批量试提</strong><span>可与卖家协商小批量试提</span></div></label>
@@ -304,12 +280,12 @@ export async function publishView({ params, query }) {
       setButtonBusy(btn, true, isEdit ? '保存中…' : '发布中…');
       const priceNum = Number(formState.price);
       const body = {
-        zone: formState.zone, category: formState.category, spec: formState.spec, diameter: formState.diameter,
+        zone: 'urgent', category: formState.category, spec: formState.spec, diameter: formState.diameter,
         length: formState.length, material_grade: formState.material_grade, quantity: Number(formState.quantity),
         price: priceNum, city: formState.city, location: formState.location, scene_tags: formState.scene_tags,
         storage_duration: formState.storage_duration, rust_level: formState.rust_level, rust_description: formState.rust_description,
         shape_description: formState.shape_description, mixed_specs: formState.mixed_specs,
-        is_new: formState.zone === 'regular' ? true : formState.is_new, has_warranty: formState.zone === 'regular' ? true : formState.has_warranty,
+        is_new: formState.is_new, has_warranty: formState.has_warranty,
         has_id_mark: formState.has_id_mark, can_inspect: formState.can_inspect, can_small_trial: formState.can_small_trial,
         description: formState.description, price_reason: formState.price_reason, negotiable: formState.negotiable,
         pickup_required: formState.pickup_required, contact_phone: formState.contact_phone, contact_wechat: formState.contact_wechat,
@@ -375,5 +351,5 @@ export async function publishView({ params, query }) {
   }
 
   renderStep();
-  return { el, title: isEdit ? '编辑货源 · 寻建' : '发布货源 · 寻建' };
+  return { el, title: isEdit ? '编辑急售货源 · 寻建' : '发布急售货源 · 寻建' };
 }

@@ -89,8 +89,8 @@ let seq = 0;
 function listingBody(overrides = {}) {
   seq += 1;
   return {
-    zone: 'regular', category: '螺纹钢', spec: `HRB400 Φ16 测试规格 ${seq}`, quantity: 10, price: 3800, city: '杭州',
-    location: '测试仓', is_new: true, has_warranty: true, has_id_mark: true, description: '自动化测试货源描述，信息完整可核验，支持现场看货。',
+    zone: 'urgent', category: '螺纹钢', spec: `HRB400 Φ16 测试规格 ${seq}`, quantity: 10, price: 3800, city: '杭州',
+    location: '测试仓', is_new: false, has_warranty: false, has_id_mark: true, description: '自动化测试急售货源描述，信息完整可核验，支持现场看货。',
     contact_phone: '13900000001', images: [], negotiable: true, pickup_required: false, ...overrides
   };
 }
@@ -138,7 +138,7 @@ try {
     assert.equal(sellerA.isOperator, false);
     expectStatus(await call('operator', 'GET', '/api/operator/overview'), 200);
     assert.equal((await call('sellerA', 'GET', '/api/operator/overview')).status, 403);
-    assert.equal((await call('operator', 'POST', '/api/listings', listingBody({ contact_phone: '13900009999' }))).status, 403);
+    assert.equal((await call('operator', 'POST', '/api/listings', urgentBody({ contact_phone: '13900009999' }))).status, 403);
     const dup = await call('sellerA', 'POST', '/api/auth/request-code', { phone: '13900000001', purpose: 'register' });
     assert.equal(dup.status, 429, 'OTP 60s cooldown');
     const wrong = await call('temp', 'POST', '/api/auth/register', {
@@ -147,12 +147,11 @@ try {
     assert.equal(wrong.status, 400);
   });
 
-  await step('publish validation, regular + urgent listing lifecycle', async () => {
-    // 常规货源必须声明新货 + 质保资料
-    assert.equal((await call('sellerA', 'POST', '/api/listings', listingBody({ is_new: false }))).status, 400);
-    const reg = expectStatus(await call('sellerA', 'POST', '/api/listings', listingBody({ spec: 'HRB400 Φ16 常规测试' })), 200, 'regular publish');
-    assert.equal(reg.status, 'active');
-    ids.regularA = reg.id;
+  await step('publish validation: urgent only, urgent listing lifecycle', async () => {
+    // 本站只做急售：常规分区请求被拒绝（常规货源在 xunjian）
+    const regularAttempt = await call('sellerA', 'POST', '/api/listings', urgentBody({ zone: 'regular' }));
+    assert.equal(regularAttempt.status, 400, JSON.stringify(regularAttempt.data));
+    assert.match(String(regularAttempt.data.error || regularAttempt.data.message || ''), /只发布急售|常规/);
 
     // 急售货源必须选择适用场景、存放时长、锈蚀外观
     assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ scene_tags: [] }))).status, 400);
@@ -163,15 +162,22 @@ try {
     assert.equal(low.status, 'active');
     assert.equal(low.price.check, 'low');
     ids.urgentLow = low.id;
+    // 再发一条在售急售货源，方便后续验证基础额度与“常规列表”请求也只返回急售货源
+    const second = expectStatus(await call('sellerA', 'POST', '/api/listings', urgentBody({ spec: 'HRB400 Φ18 急售测试', price: 3700 })), 200, 'urgent second publish');
+    assert.equal(second.status, 'active');
+    ids.urgentSecond = second.id;
 
     const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
-    assert.equal(pub.total, 1);
-    assert.equal(pub.items[0].id, low.id);
-    assert.ok(pub.items[0].price_reason);
+    assert.equal(pub.total, 2);
+    assert.ok(pub.items.some((x) => x.id === low.id));
+    assert.ok(pub.items.find((x) => x.id === low.id).price_reason);
     const detail = expectStatus(await call('guest', 'GET', `/api/listings/${low.id}`), 200);
     assert.equal(detail.listing.seller.credit.grade, 'B'); // 新卖家基础 70 + 资料完整度 10 = 80 分
     assert.equal(detail.viewer.is_owner, false);
-    assert.equal(expectStatus(await call('guest', 'GET', '/api/listings?zone=regular'), 200).total, 1);
+    // 旧 zone=regular 参数不再返回常规列表，只返回本站急售货源
+    const viaRegular = expectStatus(await call('guest', 'GET', '/api/listings?zone=regular&project_type=relaxed&risk_ack=1'), 200);
+    assert.equal(viaRegular.total, 2);
+    assert.ok(viaRegular.items.every((x) => x.zone === 'urgent'));
     // 用户项目类型偏好
     expectStatus(await call('buyer', 'POST', '/api/account/project-type', { projectType: 'strict' }), 200);
     const me = expectStatus(await call('buyer', 'GET', '/api/auth/me'), 200);
@@ -183,13 +189,13 @@ try {
     assert.equal(ab.status, 'blocked');
     ids.blocked = ab.id;
     const pub = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
-    assert.equal(pub.total, 1, 'blocked listing should not be public');
+    assert.equal(pub.total, 2, 'blocked listing should not be public');
     assert.equal((await call('guest', 'GET', `/api/listings/${ab.id}`)).status, 404);
     const ownerDetail = expectStatus(await call('sellerA', 'GET', `/api/listings/${ab.id}`), 200);
     assert.equal(ownerDetail.listing.status, 'blocked');
     assert.ok(ownerDetail.listing.blocked_reason);
     const ov = expectStatus(await call('sellerA', 'GET', '/api/seller/overview'), 200);
-    // 基础额度 3：常规 1 + 急售 1 + 被拦截 1 = 3，已用完
+    // 基础额度 3：在售 2 + 被拦截 1 = 3，已用完
     assert.equal(ov.quota.used, 3);
     assert.equal(ov.quota.limit, 3);
     assert.equal((await call('sellerA', 'POST', '/api/listings', urgentBody({ spec: '超出额度测试' }))).status, 409);
@@ -201,7 +207,7 @@ try {
     const d2 = expectStatus(await call('guest', 'GET', `/api/listings/${ab.id}`), 200);
     assert.equal(d2.listing.status, 'active');
     const pub2 = expectStatus(await call('guest', 'GET', '/api/listings?zone=urgent&project_type=relaxed&risk_ack=1'), 200);
-    assert.equal(pub2.total, 2);
+    assert.equal(pub2.total, 3);
   });
 
   await step('base quota, VIP application/approval, VIP stats and image upload', async () => {

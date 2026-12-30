@@ -18,12 +18,11 @@ const STRICT_GATE_HTML = (zone, note = '') => `
   <div class="strict-gate">
     <div class="strict-gate-icon">${icon('shield', 30)}</div>
     <div>
-      <h2>严格档项目不展示${zone === 'urgent' ? '急售区' : ''}货源</h2>
-      <p>你当前选择 / 保存的项目类型为<strong>严格档</strong>。急售区货源状态不确定、平台未做实物质检，严格档项目只展示符合常规要求的合规货源。${note}</p>
+      <h2>严格档项目不展示急售货源</h2>
+      <p>你当前选择 / 保存的项目类型为<strong>严格档</strong>。急售货源状态不确定、平台未实物质检，严格档项目请前往 xunjian.wwyl-room.cn 查看常规合规货源；本平台不展示急售货源。${note}</p>
       <div class="inline-actions" style="margin-top:14px">
         <button type="button" class="btn btn-primary" id="urgent-gate-ack">我已知悉风险，仍要查看急售区</button>
-        <a class="btn btn-outline" href="#/urgent?project_type=relaxed">切换为宽松档查看</a>
-        <a class="btn btn-ghost" href="#/offers">前往货源大厅</a>
+        <a class="btn btn-outline" href="https://xunjian.wwyl-room.cn/" target="_blank" rel="noopener">前往 xunjian 看常规货源 ↗</a>
       </div>
     </div>
   </div>`;
@@ -57,12 +56,11 @@ function detailGatePage() {
   return el;
 }
 
-export async function listingsListView({ route, query, raw }) {
-  const zone = route.name === 'urgent' ? 'urgent' : 'regular';
+export async function listingsListView({ query }) {
   const user = state.user;
   const projectType = (query.get('project_type') || (user ? user.projectType : 'relaxed')) === 'strict' ? 'strict' : 'relaxed';
   const ack = sessionStorage.getItem('xj_urgent_risk_ack') === '1';
-  const needsGate = zone === 'urgent' && projectType === 'strict' && !ack;
+  const needsGate = projectType === 'strict' && !ack;
   const dict = (state.bootstrap && state.bootstrap.dictionaries) || {};
 
   if (needsGate) {
@@ -70,7 +68,7 @@ export async function listingsListView({ route, query, raw }) {
     el.className = 'page';
     el.innerHTML = `<div class="container">
       <div class="breadcrumb"><a href="#/">首页</a><span>/</span><span>急售区</span></div>
-      <div class="page-head"><div><h1 class="page-title">急售区</h1><p class="page-sub">急售、低价、状态不确定的钢材尾货、余料和旧库存信息专区。与货源大厅并列，独立规则、独立风险提示。</p></div></div>
+      <div class="page-head"><div><h1 class="page-title">急售区</h1><p class="page-sub">本站只做钢材急售；常规新货请前往 xunjian.wwyl-room.cn。严格档项目不展示急售货源。</p></div></div>
       ${URGENT_RISK_HTML}
       ${STRICT_GATE_HTML('urgent')}
     </div>`;
@@ -82,10 +80,7 @@ export async function listingsListView({ route, query, raw }) {
   const filters = {
     category: query.get('category') || '',
     spec: query.get('spec') || '',
-    q: query.get('q') || '',
     city: query.get('city') || '',
-    price_min: query.get('price_min') || '',
-    price_max: query.get('price_max') || '',
     price_band: query.get('price_band') || '',
     storage_duration: query.get('storage_duration') || '',
     rust_level: query.get('rust_level') || '',
@@ -99,28 +94,15 @@ export async function listingsListView({ route, query, raw }) {
     pageSize: '12',
     project_type: projectType
   };
-  const apiParams = { ...filters, zone, risk_ack: ack ? '1' : '0' };
-  const data = await apiFetch(`/listings${qsString(apiParams)}`);
+  const data = await apiFetch(`/listings${qsString({ ...filters, zone: 'urgent', risk_ack: ack ? '1' : '0' })}`);
   const el = document.createElement('div');
   el.className = 'page';
   const rules = dict.price_rules || [];
-  const sortOptions = zone === 'urgent' ? dict.urgent_sort : dict.regular_sort;
+  const sortOptions = dict.urgent_sort || [];
   const filterQuery = { ...filters };
   delete filterQuery.page;
   delete filterQuery.pageSize;
-  if (zone !== 'urgent') delete filterQuery.project_type;
-  const hrefFor = (page) => `#/${zone === 'urgent' ? 'urgent' : 'offers'}${qsString({ ...filterQuery, page: page > 1 ? page : '' })}`;
-
-  const regularFilters = `
-    <div class="filter-group"><h4>品类规格</h4>
-      <select name="category" aria-label="品类"><option value="">全部品类</option>${rules.map((r) => `<option value="${esc(r.category)}" ${filters.category === r.category ? 'selected' : ''}>${esc(r.category)}</option>`).join('')}</select>
-      <input name="spec" type="search" maxlength="60" value="${esc(filters.spec)}" placeholder="规格 / 直径 / 材质">
-    </div>
-    <div class="filter-group"><h4>地域</h4><input name="city" type="search" maxlength="30" value="${esc(filters.city)}" placeholder="存放城市"></div>
-    <div class="filter-group"><h4>价格区间（元/吨）</h4>
-      <div class="range-row"><input name="price_min" type="number" min="0" step="1" value="${esc(filters.price_min)}" placeholder="最低"><span>—</span><input name="price_max" type="number" min="0" step="1" value="${esc(filters.price_max)}" placeholder="最高"></div>
-    </div>
-    <div class="filter-group"><h4>关键词</h4><input name="q" type="search" maxlength="60" value="${esc(filters.q)}" placeholder="描述、地点、卖家"></div>`;
+  const hrefFor = (page) => `#/urgent${qsString({ ...filterQuery, page: page > 1 ? page : '' })}`;
 
   const urgentFilters = `
     <div class="filter-group"><h4>项目类型</h4>
@@ -128,7 +110,7 @@ export async function listingsListView({ route, query, raw }) {
         <option value="relaxed" ${projectType === 'relaxed' ? 'selected' : ''}>宽松档（自建房 / 临时设施等）</option>
         <option value="strict" ${projectType === 'strict' ? 'selected' : ''}>严格档（桥梁 / 隧道 / 重点工程）</option>
       </select>
-      <span class="field-hint">严格档项目只展示常规合规货源，急售区货源自动隐藏。</span>
+      <span class="field-hint">严格档项目不展示急售货源，请前往 xunjian 查看常规货源。</span>
     </div>
     <div class="filter-group"><h4>品类规格</h4>
       <select name="category" aria-label="品类"><option value="">全部品类</option>${rules.map((r) => `<option value="${esc(r.category)}" ${filters.category === r.category ? 'selected' : ''}>${esc(r.category)}</option>`).join('')}</select>
@@ -162,20 +144,18 @@ export async function listingsListView({ route, query, raw }) {
 
   el.innerHTML = `
     <div class="container">
-      <div class="breadcrumb"><a href="#/">首页</a><span>/</span><span>${zone === 'urgent' ? '急售区' : '货源大厅'}</span></div>
+      <div class="breadcrumb"><a href="#/">首页</a><span>/</span><span>急售区</span></div>
       <div class="page-head">
         <div>
-          <h1 class="page-title">${zone === 'urgent' ? '急售区' : '货源大厅'}</h1>
-          <p class="page-sub">${zone === 'urgent'
-            ? '急售、低价、状态不确定的钢材尾货、余料和旧库存信息专区。与货源大厅并列，独立规则、独立风险提示。平台只做实和信息展示与联系通道，不质检、不担保、不碰资金。'
-            : '常规货源区承接新货与带完整质保资料的合规货源，适合常规项目与严格档项目。质保资料由卖家自行填写，平台不对资料真实性作担保。'}</p>
+          <h1 class="page-title">急售区</h1>
+          <p class="page-sub">只做钢材尾货、余料、旧库存等急售、低价、状态不确定货源的信息撮合。常规新货请前往 xunjian.wwyl-room.cn。平台不质检、不担保、不碰资金。</p>
         </div>
         <div class="page-head-actions">
-          <a class="btn btn-outline" href="#/${zone === 'urgent' ? 'offers' : 'urgent'}">${zone === 'urgent' ? '去货源大厅' : '去急售区'}</a>
-          <a class="btn btn-primary" href="#/seller/publish">${icon('plus', 15)} 发布货源</a>
+          <a class="btn btn-outline" href="https://xunjian.wwyl-room.cn/" target="_blank" rel="noopener">常规货源（xunjian）↗</a>
+          <a class="btn btn-primary" href="#/seller/publish">${icon('plus', 15)} 发布急售货源</a>
         </div>
       </div>
-      ${zone === 'urgent' ? URGENT_RISK_HTML : `<div class="risk-banner risk-regular"><span class="risk-icon">${icon('shield', 19)}</span><div><strong>常规货源说明：</strong>本区由卖家声明为新货并带质保资料；平台未核对资料真实性，不提供质检报告，不背书质量与资料真伪，请买家自行核对并进行必要的到货验收。</div></div>`}
+      ${URGENT_RISK_HTML}
       <div class="listing-layout">
         <details class="filter-side card" open>
           <summary>筛选条件</summary>
@@ -183,17 +163,17 @@ export async function listingsListView({ route, query, raw }) {
             <div class="filter-group mobile-sort"><h4>排序</h4>
               <select name="sort">${(sortOptions || []).map((o) => `<option value="${esc(o.value)}" ${filters.sort === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
             </div>
-            ${zone === 'urgent' ? urgentFilters : regularFilters}
+            ${urgentFilters}
             <div class="filter-actions">
               <button type="submit" class="btn btn-primary btn-sm btn-block" id="listing-filter-submit">应用筛选</button>
-              <a class="btn btn-outline btn-sm btn-block" href="#/${zone === 'urgent' ? 'urgent' : 'offers'}${zone === 'urgent' ? '?project_type=relaxed' : ''}">重置</a>
+              <a class="btn btn-outline btn-sm btn-block" href="#/urgent?project_type=relaxed">重置</a>
             </div>
-            ${zone === 'urgent' ? `<p class="filter-note">严格档项目不展示急售货源；如你已二次确认，可继续浏览但请自行判断用途适配性。</p>` : ''}
+            <p class="filter-note">严格档项目不展示急售货源；如你已二次确认，可继续浏览但请自行判断用途适配性。</p>
           </form>
         </details>
         <div class="listing-main">
           <div class="results-meta">
-            <span>共找到 <strong>${esc(fmtNum(data.total, 0))}</strong> 条在售货源</span>
+            <span>共找到 <strong>${esc(fmtNum(data.total, 0))}</strong> 条在售急售货源</span>
             <label class="sort-inline">排序：
               <select id="listing-sort-top">
                 ${(sortOptions || []).map((o) => `<option value="${esc(o.value)}" ${filters.sort === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
@@ -204,10 +184,10 @@ export async function listingsListView({ route, query, raw }) {
             <div class="cards-grid listing-grid">${data.items.map(listingCard).join('')}</div>
             ${pager({ page: data.page, pages: data.pages, makeHref: hrefFor })}
           ` : emptyState({
-            iconName: zone === 'urgent' ? 'truck' : 'building',
-            title: zone === 'urgent' ? '暂时没有符合条件的急售货源' : '暂时没有符合条件的常规货源',
-            text: '可以调整筛选条件，或发布一条货源信息等待买家联系。',
-            action: '<a class="btn btn-primary" href="#/seller/publish">发布货源</a>'
+            iconName: 'truck',
+            title: '暂时没有符合条件的急售货源',
+            text: '可以调整筛选条件，或发布一条急售货源等待买家联系。',
+            action: '<a class="btn btn-primary" href="#/seller/publish">发布急售货源</a>'
           })}
         </div>
       </div>
@@ -217,33 +197,29 @@ export async function listingsListView({ route, query, raw }) {
   const buildQuery = (overrides = {}) => {
     const fd = new FormData(form);
     const next = { ...filters };
-    for (const key of ['category', 'spec', 'city', 'price_min', 'price_max', 'price_band', 'storage_duration', 'rust_level', 'has_warranty', 'has_id_mark', 'scene', 'min_credit', 'sort', 'project_type', 'q']) {
+    for (const key of ['category', 'spec', 'city', 'price_band', 'storage_duration', 'rust_level', 'has_warranty', 'has_id_mark', 'scene', 'min_credit', 'sort', 'project_type']) {
       if (fd.has(key)) next[key] = fd.get(key) || '';
-      else if (['q', 'has_id_mark'].includes(key)) next[key] = '';
+      else if (key === 'has_id_mark') next[key] = '';
     }
     next.can_inspect = form.querySelector('[name="can_inspect"]')?.checked ? '1' : '';
-    if (zone !== 'urgent') { delete next.project_type; }
     Object.assign(next, overrides);
     delete next.page; delete next.pageSize;
     return next;
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const next = buildQuery();
-    location.hash = `#/${zone === 'urgent' ? 'urgent' : 'offers'}${qsString(next)}`;
+    location.hash = `#/urgent${qsString(buildQuery())}`;
   });
   const sortTop = $('#listing-sort-top', el);
   sortTop.addEventListener('change', () => {
-    const next = buildQuery({ sort: sortTop.value });
-    location.hash = `#/${zone === 'urgent' ? 'urgent' : 'offers'}${qsString(next)}`;
+    location.hash = `#/urgent${qsString(buildQuery({ sort: sortTop.value }))}`;
   });
   const mobileSort = form.querySelector('.mobile-sort select');
   if (mobileSort) mobileSort.addEventListener('change', () => {
-    const next = buildQuery({ sort: mobileSort.value });
-    location.hash = `#/${zone === 'urgent' ? 'urgent' : 'offers'}${qsString(next)}`;
+    location.hash = `#/urgent${qsString(buildQuery({ sort: mobileSort.value }))}`;
   });
 
-  return { el, title: `${zone === 'urgent' ? '急售区' : '货源大厅'} · 寻建` };
+  return { el, title: '急售区 · 寻建' };
 }
 
 export async function listingDetailView({ params, raw }) {
@@ -275,14 +251,9 @@ export async function listingDetailView({ params, raw }) {
     ? images.map((id) => `<a class="gallery-item" href="/uploads/${esc(id)}" target="_blank" rel="noopener"><img src="/uploads/${esc(id)}" alt="${esc(l.category)} 卖家自行展示图片" loading="lazy"></a>`).join('')
     : `<div class="gallery-item gallery-placeholder">${icon('image', 30)}<span>卖家暂未上传图片</span></div>`;
 
-  const sceneBlock = l.zone === 'urgent'
-    ? `<div class="scene-box">
+  const sceneBlock = `<div class="scene-box">
         <div class="scene-apply"><h4>${icon('check', 15)} 适用场景（卖家选择的用途标签）</h4><div class="chips">${(l.scene_tags || []).map((t) => `<span class="badge badge-green">${esc(t)}</span>`).join('') || '<span class="small muted">卖家未填写</span>'}</div></div>
-        <div class="scene-avoid"><h4>${icon('alert', 15)} 不适用场景</h4><p>桥梁、隧道、市政主干、公共建筑、大型重点工程等严格档项目，及任何需要平台质检背书、承重结构或受力构件的用途。</p></div>
-      </div>`
-    : `<div class="scene-box">
-        <div class="scene-apply"><h4>${icon('check', 15)} 适用场景</h4><p>常规项目与严格档项目（需买家自行核对质保资料、编号与实物）。</p></div>
-        <div class="scene-avoid"><h4>${icon('alert', 15)} 注意事项</h4><p>资料真实性由卖家自行填写，平台未核对；请买家自行核验并按需送检，不以平台页面作为合规背书。</p></div>
+        <div class="scene-avoid"><h4>${icon('alert', 15)} 不适用场景</h4><p>桥梁、隧道、市政主干、公共建筑、大型重点工程等严格档项目，及任何需要平台质检背书、承重结构或受力构件的用途。常规新货需求请前往 xunjian.wwyl-room.cn。</p></div>
       </div>`;
 
   const myInquiries = d.my_inquiries || [];
@@ -297,14 +268,14 @@ export async function listingDetailView({ params, raw }) {
 
   el.innerHTML = `
     <div class="container">
-      <div class="breadcrumb"><a href="#/">首页</a><span>/</span><a href="#/${l.zone === 'urgent' ? 'urgent' : 'offers'}">${l.zone === 'urgent' ? '急售区' : '货源大厅'}</a><span>/</span><span>货源详情</span></div>
-      ${l.zone === 'urgent' ? URGENT_RISK_HTML : `<div class="risk-banner risk-regular"><span class="risk-icon">${icon('shield', 19)}</span><div><strong>常规货源说明：</strong>卖家声明该货源为新货并带质保资料。平台未核实资料真实性，不提供质检报告或质量结论。</div></div>`}
+      <div class="breadcrumb"><a href="#/">首页</a><span>/</span><a href="#/urgent">急售区</a><span>/</span><span>货源详情</span></div>
+      ${URGENT_RISK_HTML}
       ${statusHtml}
       <div class="detail-grid">
         <div class="detail-main">
           <div class="hero-card">
             <div class="tags">
-              ${l.zone === 'urgent' ? badge('急售区', 'badge-accent') : badge('常规货源', 'badge-green')}
+              ${badge('急售区', 'badge-accent')}
               ${l.price_reference && l.price_reference.check === 'low' ? badge('低于参考区间', 'badge-amber') : ''}
               ${badge(`${l.category}`, 'badge-outline')}
               ${badge(`信用 ${credit ? `${credit.grade} · ${credit.score}` : '暂无'}`, 'badge-outline')}
@@ -391,7 +362,7 @@ export async function listingDetailView({ params, raw }) {
             <div class="panel-head"><h3>${icon('pin', 17)} 适用场景</h3><span class="small muted">按用途风险分级，不按“好货 / 坏货”分级</span></div>
             <div class="panel-body">
               ${sceneBlock}
-              <div class="notice notice-neutral" style="margin-top:12px">严格档项目（桥梁、隧道、市政主干、公共建筑、大型重点工程等）只允许展示符合常规要求的合规货源；本急售区货源对该类需求不展示、不推荐。</div>
+              <div class="notice notice-neutral" style="margin-top:12px">严格档项目（桥梁、隧道、市政主干、公共建筑、大型重点工程等）不展示急售货源，请前往 xunjian.wwyl-room.cn 查看常规合规货源；本平台只做急售。</div>
             </div>
           </div>
 

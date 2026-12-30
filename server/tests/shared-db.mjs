@@ -130,9 +130,10 @@ try {
 
   const regCookie = reg.setCookie.split(';')[0];
   const pub = await call('POST', '/api/listings', {
-    zone: 'regular', category: '螺纹钢', spec: 'HRB400 Φ16 共享库测试', quantity: 5, price: 3800, city: '宁波',
-    is_new: true, has_warranty: true, has_id_mark: true, description: '共享库测试货源描述，信息完整。',
-    contact_phone: '19800000002', images: []
+    zone: 'urgent', category: '螺纹钢', spec: 'HRB400 Φ16 共享库急售测试', quantity: 5, price: 2800, city: '宁波',
+    scene_tags: ['自建房'], storage_duration: '3-6个月', rust_level: '轻微浮锈',
+    is_new: false, has_warranty: false, has_id_mark: false, description: '共享库测试急售货源描述，信息完整。',
+    price_reason: '共享库测试急售低价原因说明。', contact_phone: '19800000002', images: []
   }, regCookie);
   assert.equal(pub.status, 200, JSON.stringify(pub));
   const detail = await call('GET', `/api/listings/${pub.data.id}`);
