@@ -276,6 +276,10 @@ try {
     expectStatus(await call('sellerB', 'POST', `/api/inquiries/${inquiry.id}/reply`, { reply: '可以小批量试提，请先现场看货。' }), 200);
     const buyerDetail = expectStatus(await call('buyer', 'GET', `/api/listings/${vipListingId}`), 200);
     assert.ok(buyerDetail.my_inquiries.some((x) => x.seller_reply));
+    assert.equal(buyerDetail.listing.inquiries_count, 1, 'detail includes inquiry count');
+    assert.equal(buyerDetail.listing.intents_count, 1, 'detail includes intent count');
+    assert.equal(buyerDetail.listing.replied_count, 1, 'detail includes replied count');
+    assert.equal(buyerDetail.listing.contact_count, 1, 'detail includes contact count');
     // 举报 + 存疑
     const rep = expectStatus(await call('buyer', 'POST', `/api/listings/${vipListingId}/report`, { kind: 'report', reason: '描述与实物不符', detail: '测试举报内容' }), 200);
     assert.ok(rep.ok);

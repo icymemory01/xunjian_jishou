@@ -48,6 +48,7 @@ export async function homeView() {
           <div class="hero-stats">
             <div class="hero-stat"><strong>${esc(fmtNum(stats.urgent_active || 0, 0))}</strong><span>急售在售</span></div>
             <div class="hero-stat"><strong>${esc(fmtNum(stats.sellers || 0, 0))}</strong><span>已发布卖家</span></div>
+            <div class="hero-stat"><strong>${esc(fmtNum(stats.inquiries || 0, 0))} / ${esc(fmtNum(stats.intents || 0, 0))}</strong><span>咨询 / 意向</span></div>
             <div class="hero-stat"><strong>${esc(fmtNum(rules.length, 0))}</strong><span>参考行情品类</span></div>
           </div>
         </div>

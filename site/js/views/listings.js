@@ -279,15 +279,20 @@ export async function listingDetailView({ params, raw }) {
               ${l.price_reference && l.price_reference.check === 'low' ? badge('低于参考区间', 'badge-amber') : ''}
               ${badge(`${l.category}`, 'badge-outline')}
               ${badge(`信用 ${credit ? `${credit.grade} · ${credit.score}` : '暂无'}`, 'badge-outline')}
+              ${!l.has_warranty ? badge('无质保资料', 'badge-red') : badge('有质保资料', 'badge-green')}
+              ${l.rust_level ? badge(`锈蚀：${l.rust_level}`, 'badge-amber') : ''}
+              ${!l.has_id_mark ? badge('无编号标识', 'badge-amber') : ''}
             </div>
             <h1>${esc(l.category)} <span class="detail-spec">${esc(l.spec)}</span></h1>
             <div class="meta-grid">
               <div class="meta-box"><span>期望价格</span><strong>¥${esc(fmtNum(l.price))} / ${esc(l.unit)}</strong></div>
-              <div class="meta-box"><span>数量 / 重量</span><strong>${esc(fmtNum(l.quantity))} ${esc(l.unit)}</strong></div>
+              <div class="meta-box"><span>可售数量 / 重量</span><strong>${esc(fmtNum(l.quantity))} ${esc(l.unit)}</strong></div>
               <div class="meta-box"><span>存放地</span><strong>${esc(l.city)}${l.location ? ` · ${esc(l.location)}` : ''}</strong></div>
               <div class="meta-box"><span>交易意向</span><strong>${l.negotiable ? '可议价' : '一口价'}${l.pickup_required ? ' · 需自提' : ''}</strong></div>
               <div class="meta-box"><span>发布 / 有效期至</span><strong>${esc(fmtDate(l.published_at))} / ${esc(fmtDate(l.expires_at))}</strong></div>
               <div class="meta-box"><span>浏览</span><strong>${esc(fmtNum(l.views, 0))} 次</strong></div>
+              <div class="meta-box"><span>咨询 / 意向</span><strong>${esc(l.inquiries_count || 0)} / ${esc(l.intents_count || 0)}</strong></div>
+              <div class="meta-box"><span>已回复 / 联系卖家</span><strong>${esc(l.replied_count || 0)} / ${esc(l.contact_count || 0)}</strong></div>
             </div>
             <div class="inline-actions" style="margin-top:16px">
               ${canInteract ? `<button type="button" class="btn btn-primary btn-sm" id="contact-seller-btn">${icon('users', 15)} 联系卖家</button>

@@ -146,7 +146,11 @@ function registerRoutes(router) {
     const id = Number(ctx.params.id);
     expireListings(db);
     const row = db.get(`
-      SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at
+      SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at,
+        (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id) AS inquiries_count,
+        (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id AND i.kind = 'intent') AS intents_count,
+        (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id AND i.seller_reply IS NOT NULL AND trim(i.seller_reply) <> '') AS replied_count,
+        (SELECT COUNT(*) FROM jsq_contact_events c WHERE c.listing_id = l.id) AS contact_count
       FROM jsq_listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?
     `, id);
     if (!row) throw new HttpError(404, '货源不存在');

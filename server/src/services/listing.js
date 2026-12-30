@@ -133,6 +133,10 @@ function publicListingItem(listing, credit, sellerInfo) {
     description: listing.description,
     images: parseJSON(listing.images, []),
     views: listing.views,
+    inquiries_count: Number(listing.inquiries_count) || 0,
+    intents_count: Number(listing.intents_count) || 0,
+    replied_count: Number(listing.replied_count) || 0,
+    contact_count: Number(listing.contact_count) || 0,
     price_reference: priceView(listing),
     is_low_price: listing.price_check === 'low',
     published_at: listing.published_at,
@@ -198,7 +202,11 @@ function listPublicListings(db, opts = {}) {
   }
 
   const rows = db.all(`
-    SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at
+    SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.vip_expires_at AS seller_vip_expires_at,
+      (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id) AS inquiries_count,
+      (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id AND i.kind = 'intent') AS intents_count,
+      (SELECT COUNT(*) FROM jsq_inquiries i WHERE i.listing_id = l.id AND i.seller_reply IS NOT NULL AND trim(i.seller_reply) <> '') AS replied_count,
+      (SELECT COUNT(*) FROM jsq_contact_events c WHERE c.listing_id = l.id) AS contact_count
     FROM jsq_listings l JOIN users u ON u.id = l.seller_id
     WHERE ${where.join(' AND ')}
     ORDER BY l.created_at DESC LIMIT 1000

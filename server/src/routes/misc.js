@@ -51,7 +51,9 @@ function registerRoutes(router) {
     });
     const counts = {
       urgent_active: Number(db.get("SELECT COUNT(*) AS c FROM jsq_listings WHERE status = 'active' AND zone = 'urgent' AND expires_at >= ?", nowISO()).c),
-      sellers: Number(db.get("SELECT COUNT(*) AS c FROM users WHERE is_operator = 0 AND COALESCE(is_admin, 0) = 0 AND COALESCE(is_super_admin, 0) = 0 AND EXISTS (SELECT 1 FROM jsq_listings l WHERE l.seller_id = users.id)").c)
+      sellers: Number(db.get("SELECT COUNT(*) AS c FROM users WHERE is_operator = 0 AND COALESCE(is_admin, 0) = 0 AND COALESCE(is_super_admin, 0) = 0 AND EXISTS (SELECT 1 FROM jsq_listings l WHERE l.seller_id = users.id)").c),
+      inquiries: Number(db.get('SELECT COUNT(*) AS c FROM jsq_inquiries').c),
+      intents: Number(db.get("SELECT COUNT(*) AS c FROM jsq_inquiries WHERE kind = 'intent'").c)
     };
     sendJson(res, 200, {
       user: user ? decorateUser(user) : null,
